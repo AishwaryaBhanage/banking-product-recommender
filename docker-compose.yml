@@ -1,0 +1,39 @@
+# Local demo: Postgres 16 and the API. Not a production setup.
+#
+#   docker compose up -d --build
+#   docker compose run --rm api python -m bank_recsys.pipelines.load_features_db
+#
+# The password below is a local-only default; override it with POSTGRES_PASSWORD in a .env file.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: recsys
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recsys_local}
+      POSTGRES_DB: recsys
+    ports:
+      - "5433:5432"   # 5433 on the host, so it does not clash with a local Postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recsys -d recsys"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://recsys:${POSTGRES_PASSWORD:-recsys_local}@db:5432/recsys
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      # The May 2016 feature table, read only by the load script.
+      - ./data/processed/serving:/app/data/processed/serving:ro
+
+volumes:
+  pgdata:

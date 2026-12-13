@@ -1,24 +1,71 @@
-"""API tests on a tiny model and feature table, so CI needs no real data."""
+"""API tests on a tiny model and a 50-customer table in a real Postgres.
+
+They need TEST_DATABASE_URL (CI provides a Postgres service container) and are
+skipped without it. The database name must contain "test", because the tables
+are dropped and rebuilt.
+"""
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import polars as pl
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.engine import make_url
 
+from bank_recsys.api import db
 from bank_recsys.api.app import create_app
+from bank_recsys.api.settings import Settings
 from bank_recsys.data.schema import PRODUCT_COLS, PRODUCT_NAMES
 from bank_recsys.models.gbm import add_rows, feature_matrix, feature_names, train_gbm
+from bank_recsys.pipelines.load_features_db import load_features
+from bank_recsys.split import parse_month
 from test_models import N_PRODUCTS, WINDOW, arrays, make_dataset
 
-HOLDS_EVERYTHING = 7
+HOLDS_EVERYTHING = 1007
+FIRST_ID, LAST_ID = 1000, 1049
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="module")
-def config(tmp_path_factory) -> dict:
-    """A tiny trained model, a 50-customer feature table and the config pointing at them."""
+def database_url() -> str:
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL is not set; the API tests need a Postgres database.")
+    if "test" not in (make_url(url).database or ""):
+        pytest.fail("TEST_DATABASE_URL must point at a database whose name contains 'test'.")
+    # Build the schema with the real migrations, from nothing.
+    config = Config(str(ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(ROOT / "migrations"))
+    config.set_main_option("sqlalchemy.url", url)
+    command.downgrade(config, "base")
+    command.upgrade(config, "head")
+    return url
+
+
+@pytest.fixture(scope="module")
+def customers() -> pl.DataFrame:
+    table = make_dataset(50, seed=3).with_columns(pl.col("customer_id") + FIRST_ID)
+    return table.with_columns(
+        [
+            pl.when(pl.col("customer_id") == HOLDS_EVERYTHING)
+            .then(1)
+            .otherwise(pl.col(p))
+            .cast(pl.Int8)
+            .alias(p)
+            for p in PRODUCT_COLS
+        ]
+    ).select("customer_id", *feature_names())
+
+
+@pytest.fixture(scope="module")
+def settings(tmp_path_factory, database_url, customers) -> Settings:
+    """A tiny trained model, its recorded hash, and the customers loaded into Postgres."""
     folder: Path = tmp_path_factory.mktemp("api")
     matrices = []
     for frame in (make_dataset(600, seed=1), make_dataset(300, seed=2)):
@@ -38,95 +85,202 @@ def config(tmp_path_factory) -> dict:
     hashes_file = folder / "frozen.json"
     sha256 = hashlib.sha256(model_file.read_bytes()).hexdigest()
     hashes_file.write_text(json.dumps({"model_sha256": {"lightgbm.txt": sha256}}))
-
-    customers = make_dataset(50, seed=3).with_columns(
-        (pl.col("customer_id") + 1000).alias("customer_id"),
+    assert load_features(customers, database_url) == 50
+    return Settings(
+        database_url=database_url,
+        model_file=model_file,
+        frozen_hashes_file=hashes_file,
+        features_file=folder / "unused.parquet",
+        serving_month=parse_month("2016-05"),
+        top_n=3,
+        n_reasons=3,
+        age_bands=(25, 35, 50, 65),
     )
-    customers = customers.with_columns(
-        [
-            pl.when(pl.col("customer_id") == 1000 + HOLDS_EVERYTHING)
-            .then(1)
-            .otherwise(pl.col(p))
-            .cast(pl.Int8)
-            .alias(p)
-            for p in PRODUCT_COLS
-        ]
-    )
-    features_file = folder / "serving.parquet"
-    customers.select("customer_id", *feature_names()).write_parquet(features_file)
-    return {
-        "features": {"history_window": WINDOW},
-        "api": {
-            "serving_month": "2016-05",
-            "features_file": str(features_file),
-            "model_file": str(model_file),
-            "frozen_hashes_file": str(hashes_file),
-            "top_n": 3,
-        },
-    }
 
 
 @pytest.fixture(scope="module")
-def client(config):
-    with TestClient(create_app(config)) as test_client:
+def client(settings):
+    with TestClient(create_app(settings)) as test_client:
         yield test_client
 
 
-def test_known_customer_gets_three_products_none_already_held(client, config) -> None:
-    table = pl.read_parquet(config["api"]["features_file"])
-    for customer_id in (1000, 1001, 1049):
-        response = client.get(f"/recommend/{customer_id}")
-        assert response.status_code == 200
-        body = response.json()
-        assert body["customer_id"] == customer_id
-        assert (body["features_month"], body["recommended_for"]) == ("2016-05", "2016-06")
-        recommendations = body["recommendations"]
-        assert [r["rank"] for r in recommendations] == [1, 2, 3]
-        assert len({r["product"] for r in recommendations}) == 3
-        scores = [r["score"] for r in recommendations]
-        assert scores == sorted(scores, reverse=True)
-        held = table.filter(pl.col("customer_id") == customer_id).row(0, named=True)
-        for r in recommendations:
-            assert held[r["product"]] == 0
-            assert r["name"] == PRODUCT_NAMES[r["product"]]
+def log_rows(settings: Settings) -> int:
+    engine = db.make_engine(settings.database_url)
+    with engine.connect() as connection:
+        count = connection.execute(select(func.count()).select_from(db.recommendation_log))
+        return count.scalar_one()
+
+
+# ---------- /recommend ----------
+
+
+def test_recommend_returns_three_ranked_products_with_reasons_and_a_log_id(client) -> None:
+    body = client.get("/recommend/1000").json()
+    assert body["customer_id"] == 1000
+    assert (body["features_month"], body["recommended_for"]) == ("2016-05", "2016-06")
+    assert body["model_version"].startswith("lightgbm-")
+    assert isinstance(body["log_id"], int)
+    recommendations = body["recommendations"]
+    assert [r["rank"] for r in recommendations] == [1, 2, 3]
+    assert len({r["product"] for r in recommendations}) == 3
+    scores = [r["score"] for r in recommendations]
+    assert scores == sorted(scores, reverse=True)
+    for r in recommendations:
+        assert r["name"] == PRODUCT_NAMES[r["product"]]
+        assert len(r["reasons"]) <= 3
+        contributions = [reason["contribution"] for reason in r["reasons"]]
+        assert contributions == sorted(contributions, reverse=True)
+        assert all(
+            c > 0 and reason["text"] for c, reason in zip(contributions, r["reasons"], strict=True)
+        )
+        assert all(reason["feature"] != r["product"] for reason in r["reasons"])
+
+
+def test_a_held_product_is_never_recommended(client, customers) -> None:
+    for row in customers.iter_rows(named=True):
+        body = client.get(f"/recommend/{row['customer_id']}").json()
+        for r in body["recommendations"]:
+            assert row[r["product"]] == 0, (row["customer_id"], r["product"])
+        n_free = sum(row[p] == 0 for p in PRODUCT_COLS)
+        assert len(body["recommendations"]) == min(3, n_free)
 
 
 def test_customer_holding_every_product_gets_an_empty_list(client) -> None:
-    response = client.get(f"/recommend/{1000 + HOLDS_EVERYTHING}")
+    response = client.get(f"/recommend/{HOLDS_EVERYTHING}")
     assert response.status_code == 200
     assert response.json()["recommendations"] == []
 
 
-def test_unknown_customer_returns_404_with_a_clear_message(client) -> None:
-    for customer_id in (5, 999, 1050, 99999999):
+def test_every_answer_is_written_to_the_log(client, settings) -> None:
+    before = log_rows(settings)
+    body = client.get("/recommend/1001").json()
+    assert log_rows(settings) == before + 1
+    engine = db.make_engine(settings.database_url)
+    with engine.connect() as connection:
+        row = (
+            connection.execute(
+                select(db.recommendation_log).where(db.recommendation_log.c.id == body["log_id"])
+            )
+            .mappings()
+            .one()
+        )
+    assert row["customer_id"] == 1001
+    assert row["recommendations"] == body["recommendations"]
+    assert row["model_version"] == body["model_version"]
+    assert row["latency_ms"] > 0
+    assert row["created_at"] is not None
+
+
+def test_unknown_customer_returns_404_and_is_not_logged(client, settings) -> None:
+    before = log_rows(settings)
+    for customer_id in (5, FIRST_ID - 1, LAST_ID + 1, 99999999):
         response = client.get(f"/recommend/{customer_id}")
         assert response.status_code == 404
         assert f"Customer {customer_id} not found" in response.json()["detail"]
     assert client.get("/recommend/not-a-number").status_code == 422
-
-
-def test_health_reports_status_and_model_version(client, config) -> None:
-    body = client.get("/health").json()
-    sha256 = hashlib.sha256(Path(config["api"]["model_file"]).read_bytes()).hexdigest()
-    assert body == {
-        "status": "ok",
-        "model_version": f"lightgbm-{sha256[:12]}",
-        "features_month": "2016-05",
-        "customers": 50,
-    }
+    assert log_rows(settings) == before
 
 
 def test_response_is_deterministic_for_the_same_customer(client) -> None:
     first = client.get("/recommend/1003").json()
-    assert all(client.get("/recommend/1003").json() == first for _ in range(5))
+    for _ in range(3):
+        again = client.get("/recommend/1003").json()
+        assert again["log_id"] != first["log_id"]  # each answer gets its own log row
+        assert again["recommendations"] == first["recommendations"]
 
 
-def test_startup_fails_when_the_model_is_not_the_frozen_one(config, tmp_path) -> None:
+# ---------- /customers ----------
+
+
+def test_customer_endpoint_returns_holdings_age_band_and_tenure(client, customers) -> None:
+    row = customers.filter(pl.col("customer_id") == 1002).row(0, named=True)
+    body = client.get("/customers/1002").json()
+    assert body["customer_id"] == 1002
+    assert body["tenure_months"] == row["tenure_months"]
+    assert body["age_band"] in {"<25", "25-34", "35-49", "50-64", "65+"}
+    assert [h["product"] for h in body["holdings"]] == [p for p in PRODUCT_COLS if row[p] == 1]
+    assert all(h["name"] == PRODUCT_NAMES[h["product"]] for h in body["holdings"])
+    assert client.get("/customers/1").status_code == 404
+
+
+def test_holdings_and_recommendations_never_overlap(client) -> None:
+    for customer_id in range(FIRST_ID, FIRST_ID + 10):
+        held = {h["product"] for h in client.get(f"/customers/{customer_id}").json()["holdings"]}
+        recommended = client.get(f"/recommend/{customer_id}").json()["recommendations"]
+        assert held.isdisjoint(r["product"] for r in recommended)
+
+
+# ---------- /feedback and /stats ----------
+
+
+def test_feedback_is_stored_once_per_recommended_product(client) -> None:
+    answer = client.get("/recommend/1004").json()
+    product = answer["recommendations"][0]["product"]
+    payload = {"log_id": answer["log_id"], "product": product, "accepted": True}
+    response = client.post("/feedback", json=payload)
+    assert response.status_code == 201
+    assert response.json() == {"id": response.json()["id"], **payload}
+
+    assert client.post("/feedback", json=payload).status_code == 409  # already given
+    not_recommended = next(
+        p for p in PRODUCT_COLS if p not in {r["product"] for r in answer["recommendations"]}
+    )
+    wrong_product = client.post("/feedback", json={**payload, "product": not_recommended})
+    assert wrong_product.status_code == 422
+    assert client.post("/feedback", json={**payload, "log_id": 10**12}).status_code == 404
+    assert client.post("/feedback", json={"log_id": answer["log_id"]}).status_code == 422
+
+
+def test_stats_count_requests_latency_and_feedback(client) -> None:
+    before = client.get("/stats").json()
+    answer = client.get("/recommend/1005").json()
+    first, second = (r["product"] for r in answer["recommendations"][:2])
+    client.post("/feedback", json={"log_id": answer["log_id"], "product": first, "accepted": True})
+    client.post(
+        "/feedback", json={"log_id": answer["log_id"], "product": second, "accepted": False}
+    )
+    after = client.get("/stats").json()
+    assert after["requests"] == before["requests"] + 1
+    assert after["feedback_accepted"] == before["feedback_accepted"] + 1
+    assert after["feedback_rejected"] == before["feedback_rejected"] + 1
+    assert 0 < after["latency_ms_p50"] <= after["latency_ms_p95"]
+
+
+# ---------- /health and startup ----------
+
+
+def test_health_reports_model_version_and_database(client, settings) -> None:
+    sha256 = hashlib.sha256(settings.model_file.read_bytes()).hexdigest()
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "model_version": f"lightgbm-{sha256[:12]}",
+        "features_month": "2016-05",
+        "database": "ok",
+    }
+
+
+def test_health_returns_503_when_the_database_is_unreachable(settings) -> None:
+    from dataclasses import replace
+
+    unreachable = replace(
+        settings, database_url="postgresql+psycopg://nobody:nothing@127.0.0.1:1/none_test"
+    )
+    with TestClient(create_app(unreachable)) as broken:
+        response = broken.get("/health")
+    assert response.status_code == 503
+    assert response.json()["database"] == "unavailable"
+    assert response.json()["status"] == "degraded"
+
+
+def test_startup_fails_when_the_model_is_not_the_frozen_one(settings, tmp_path) -> None:
+    from dataclasses import replace
+
     wrong = tmp_path / "frozen.json"
     wrong.write_text(json.dumps({"model_sha256": {"lightgbm.txt": "0" * 64}}))
-    bad_config = {**config, "api": {**config["api"], "frozen_hashes_file": str(wrong)}}
     with (
         pytest.raises(RuntimeError, match="not the frozen model"),
-        TestClient(create_app(bad_config)),
+        TestClient(create_app(replace(settings, frozen_hashes_file=wrong))),
     ):
         pass

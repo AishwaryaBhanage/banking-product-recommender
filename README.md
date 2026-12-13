@@ -21,7 +21,7 @@ snapshots from January 2015 to May 2016).
 | 4 | Models: popularity, re-activation, collaborative filtering, LightGBM, hybrid | Done, trained on the training months |
 | 5 | MAP@7 and NDCG@7 per customer | Done; test month scored once |
 | 6 | Hypothesis tests: paired bootstrap, Wilcoxon, Holm, slices | Done on the test month |
-| 7 | FastAPI `GET /recommend/{customer_id}` | Done |
+| 7 | FastAPI `GET /recommend/{customer_id}`, with Postgres, logging, feedback and SHAP reasons | Done |
 
 ## Results (test month, April to May 2016)
 
@@ -212,56 +212,117 @@ held (6.5%), credit card held in the last five months (5.8%), tenure (4.9%),
 payroll account held (4.3%), age (4.2%). Full lists are in
 `artifacts/metrics/training_summary.json`.
 
-## API
+## API and database (local demo)
 
-`GET /recommend/{customer_id}` returns the customer's top 3 products that they
-do not already hold, from the frozen LightGBM. Features are read from the
-latest month in the data (May 2016), so the recommendations are for June 2016.
+A FastAPI service in front of the frozen LightGBM, with Postgres 16 for the
+customer features, a log of every recommendation, and feedback. Features are
+from the latest month in the data (May 2016), so recommendations are for June
+2016. This is a local demo, not a production setup.
 
 ```
-.venv/bin/python -m bank_recsys.pipelines.build_serving   # once: May 2016 feature table
-.venv/bin/uvicorn bank_recsys.api.app:app
+.venv/bin/python -m bank_recsys.pipelines.build_serving      # once: May 2016 feature table
+docker compose up -d --build                                  # Postgres + API; runs the migrations
+docker compose run --rm api python -m bank_recsys.pipelines.load_features_db   # once: 931,453 rows
+curl http://127.0.0.1:8000/recommend/1338190
 ```
+
+To run the API outside Docker, start only the database (`docker compose up -d db`), set
+`DATABASE_URL=postgresql+psycopg://recsys:recsys_local@localhost:5433/recsys`,
+then run `alembic upgrade head` and `uvicorn bank_recsys.api.app:app`.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /recommend/{customer_id}` | Top 3 products not already held, each with a score and up to 3 reasons. Writes one row to `recommendation_log` and returns its `log_id`. |
+| `GET /customers/{customer_id}` | Current holdings, age band and tenure. |
+| `POST /feedback` | `{log_id, product, accepted}` for a product that was recommended in that log. One per product per log. |
+| `GET /stats` | Request count, p50 and p95 latency from the log, accepted and rejected feedback counts. |
+| `GET /health` | Model version and a database check; `503` if the database is unreachable. |
 
 ```
 $ curl http://127.0.0.1:8000/recommend/1338190
 {
+  "log_id": 1,
   "customer_id": 1338190,
   "features_month": "2016-05",
   "recommended_for": "2016-06",
   "model_version": "lightgbm-21771a642c4c",
   "recommendations": [
-    {"rank": 1, "product": "ind_recibo_ult1", "name": "Direct debit", "score": 0.481155},
-    {"rank": 2, "product": "ind_nom_pens_ult1", "name": "Pension payroll", "score": 0.194869},
-    {"rank": 3, "product": "ind_nomina_ult1", "name": "Payroll", "score": 0.173073}
+    {"rank": 1, "product": "ind_recibo_ult1", "name": "Direct debit", "score": 0.481155,
+     "reasons": [
+       {"feature": "ind_cco_fin_ult1", "text": "currently holds current account", "contribution": 0.5631},
+       {"feature": "income", "text": "household income of 70,074", "contribution": 0.0484},
+       {"feature": "is_active", "text": "active customer", "contribution": 0.0433}]},
+    {"rank": 2, "product": "ind_nom_pens_ult1", "name": "Pension payroll", "score": 0.194869, "reasons": [...]},
+    {"rank": 3, "product": "ind_nomina_ult1", "name": "Payroll", "score": 0.173073, "reasons": [...]}
   ]
 }
 ```
 
-(The response is shown on several lines for reading; the server sends it compact.)
+(Shortened and reformatted for reading.)
 
-- **Loaded once at startup:** the model and the May 2016 feature table
-  (931,453 customers, 80 features, built by the same feature code as training).
-  Startup takes about one second.
+How it works:
+
+- **Tables** (SQLAlchemy, created by Alembic migrations in `migrations/`):
+  `customer_features` (one row per customer, the 80 model features,
+  `customer_id` primary key, 230 MB), `recommendation_log` (customer, ranked
+  products with scores and reasons as JSON, model version, latency, timestamp)
+  and `feedback` (log id, product, accepted, timestamp).
+- **Configuration** comes from environment variables: `DATABASE_URL`
+  (required, never stored in a file), and optionally `MODEL_FILE`,
+  `FROZEN_HASHES_FILE`, `FEATURES_FILE` and `TOP_N`. The password in
+  `docker-compose.yml` is a local-only default.
 - **Frozen-model check:** startup fails unless the model file's SHA-256 equals
-  the one recorded when the test month was scored. `model_version` is the
-  first 12 characters of that hash.
-- **`score` is a ranking score, not a probability of buying.** It is the
-  model's share for that product given that the customer adds something.
-  Most customers add nothing in a month.
-- **Unknown customer:** `404` with a message. A customer who holds every
-  product gets an empty list.
-- **`GET /health`** returns the status, the model version, the feature month
-  and the number of customers loaded.
-- **Latency:** p50 2.5 ms and p95 3.0 ms over 100 sequential local requests
-  for random customers (one uvicorn worker, Apple-silicon laptop, client on the
-  same machine). This measures the service only, not a network.
-- **Tests** use FastAPI's `TestClient` on a tiny model and a 50-customer table,
-  so CI needs no real data.
+  the one recorded when the test month was scored. The recommendations and
+  scores are identical to those of the earlier in-memory version.
+- **`score` is a ranking score, not a probability of buying.** Most customers
+  add nothing in a month.
+- **Reasons** are exact TreeSHAP values from LightGBM (`pred_contrib`): the
+  features that raised that product's raw score the most for this customer, in
+  plain words. They explain the model's score; they are not causes of customer
+  behaviour. The product's own "does not hold it" flag is left out, because it
+  is true of every recommended product.
+- **Unknown customer:** `404`, and nothing is logged. A customer who holds
+  every product gets an empty list.
 
-Out of scope here: database, authentication, Docker, deployment. Next steps
-for serving would be containerising the service and reading features from a
-feature store instead of a file.
+### Latency
+
+100 sequential local requests to `/recommend` for random customers, one uvicorn
+worker, client on the same laptop. This measures the service, not a network.
+
+| Version | p50 | p95 |
+|---|---|---|
+| Before: features in memory, no reasons, no log | 2.5 ms | 3.0 ms |
+| After: Postgres features, SHAP reasons, log write | 13.8 ms | 15.4 ms |
+
+Where the extra time goes (p50, measured in-process):
+
+| Stage | p50 |
+|---|---|
+| Fetch the customer's row from Postgres | 1.8 ms |
+| Score 24 products | 0.4 ms |
+| SHAP reasons | 8.6 ms |
+| Write the log row | 2.1 ms |
+
+Postgres itself adds about 4 ms (fetch plus log write). Most of the increase
+is the SHAP explanation, which is a new feature and not a database cost.
+`latency_ms` in the log and in `/stats` covers fetch, score and reasons, not
+the log write.
+
+### Tests
+
+The API tests run against a real Postgres with a tiny model and 50 customers.
+They build the schema with the real migrations and need
+`TEST_DATABASE_URL` (the database name must contain "test"); without it they
+are skipped. Locally:
+
+```
+docker compose up -d db
+TEST_DATABASE_URL=postgresql+psycopg://recsys:recsys_local@localhost:5433/recsys_test .venv/bin/pytest
+```
+
+Not built: authentication, a frontend, deployment. Next steps for serving
+would be a feature store in place of the loaded table, and caching or
+precomputing the SHAP reasons.
 
 ## Frozen models
 
@@ -512,7 +573,12 @@ src/bank_recsys/
   evaluation/reconstruct.py  Hit patterns rebuilt from saved AP and NDCG (no re-scoring)
   evaluation/metrics.py    Top-k ranking, per-customer average precision and NDCG
   pipelines/               One runnable command per stage
-  api/app.py               FastAPI service: /recommend/{customer_id} and /health
+  api/app.py               FastAPI service: recommend, customers, feedback, stats, health
+  api/db.py                Postgres tables (SQLAlchemy)
+  api/explain.py           SHAP reasons in plain words
+  api/settings.py          Settings from environment variables
+migrations/                Alembic migrations
+docker-compose.yml         Postgres 16 and the API, for a local demo
 tests/                     pytest unit tests
 scripts/download_data.sh   Kaggle download
 artifacts/                 Metrics (JSON), plots, trained models
@@ -543,7 +609,7 @@ uv pip install kaggle
 .venv/bin/python -m bank_recsys.pipelines.run_stats                 # tests, slices, forest plot
 .venv/bin/python -m bank_recsys.pipelines.report_splits             # read-only train / validation / test table
 .venv/bin/python -m bank_recsys.pipelines.build_serving             # May 2016 feature table for the API
-.venv/bin/uvicorn bank_recsys.api.app:app                           # serve on http://127.0.0.1:8000
+docker compose up -d --build                                        # Postgres + API (see "API and database")
 .venv/bin/python -m bank_recsys.pipelines.experiment_add_cf   # optional: add-based CF experiment
 ```
 

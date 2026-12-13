@@ -78,8 +78,11 @@ stats:
   plots_dir: artifacts/plots
 
 api:
+  # Each of these can be overridden by an environment variable (see api/settings.py).
+  # The database URL has no default here: it comes from DATABASE_URL only.
   serving_month: "2016-05"      # latest month in the data; recommendations are for the month after
-  features_file: data/processed/serving/2016-05.parquet
-  model_file: artifacts/models/lightgbm.txt
-  frozen_hashes_file: artifacts/metrics/test_metrics.json   # holds the frozen model's SHA-256
-  top_n: 3
+  features_file: data/processed/serving/2016-05.parquet     # FEATURES_FILE
+  model_file: artifacts/models/lightgbm.txt                 # MODEL_FILE
+  frozen_hashes_file: artifacts/metrics/test_metrics.json   # FROZEN_HASHES_FILE; frozen SHA-256
+  top_n: 3                                                  # TOP_N
+  n_reasons: 3                  # SHAP reasons shown per recommended product
