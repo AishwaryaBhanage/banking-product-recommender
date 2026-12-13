@@ -9,7 +9,7 @@ RENAME: dict[str, str] = {
     "renta": "income",
     "segmento": "segment",
     "ind_actividad_cliente": "is_active",
-    "ind_nuevo": "is_new",
+    "ind_nuevo": "joined_recently",  # bank's flag: joined within the last 6 months
 }
 
 # The 24 product-ownership flags (1 = customer holds the product that month).
@@ -42,4 +42,11 @@ PRODUCT_COLS: list[str] = [
 ]
 
 RAW_COLS: list[str] = [*RENAME, *PRODUCT_COLS]
-FEATURE_COLS: list[str] = ["age", "tenure_months", "income", "segment", "is_active", "is_new"]
+FEATURE_COLS: list[str] = [
+    "age",
+    "tenure_months",
+    "income",
+    "segment",
+    "is_active",
+    "joined_recently",
+]

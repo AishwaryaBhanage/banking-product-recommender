@@ -3,9 +3,11 @@
 Design choices (each one is deliberate):
 - Every column is read as text and cast explicitly. A bad value then becomes a
   null we can count, instead of a crash or a silently wrong inferred type.
-- Missing feature values stay null. Nothing is imputed here, because an
-  imputation statistic computed over all months would leak future data into
-  training. Missing product flags are the one exception: null means "not held".
+- Missing values stay null, for features AND product flags. Nothing is imputed
+  here: a fill statistic computed over all months would leak future data into
+  training, and filling an unknown product flag with 0 would turn "unknown in
+  month t, held in month t+1" into an add that never happened. The label step
+  leaves unknown flags out instead.
 - Everything is lazy, so the 13M-row file is streamed rather than loaded whole.
 """
 
@@ -36,8 +38,8 @@ def clean(raw: pl.LazyFrame, age_max: int = 110) -> pl.LazyFrame:
         _number("income", pl.Float64),
         pl.col("segment").str.strip_chars(),
         _number("is_active", pl.Int8),
-        _number("is_new", pl.Int8),
-        *[_number(p, pl.Int8).fill_null(0) for p in PRODUCT_COLS],
+        _number("joined_recently", pl.Int8),
+        *[_number(p, pl.Int8) for p in PRODUCT_COLS],
     )
     return typed.filter(
         pl.col("date").is_not_null() & pl.col("customer_id").is_not_null()
@@ -70,6 +72,7 @@ def profile(df: pl.LazyFrame) -> dict[str, object]:
         pl.col("date").min().cast(pl.String).alias("first_month"),
         pl.col("date").max().cast(pl.String).alias("last_month"),
         pl.struct("customer_id", "date").n_unique().alias("unique_customer_months"),
+        pl.any_horizontal(pl.col(PRODUCT_COLS).is_null()).sum().alias("unknown_product_rows"),
         pl.all().exclude(PRODUCT_COLS).null_count().name.prefix("nulls_"),
     ).collect()
     row = stats.row(0, named=True)
@@ -81,6 +84,7 @@ def profile(df: pl.LazyFrame) -> dict[str, object]:
         "first_month": row["first_month"],
         "last_month": row["last_month"],
         "duplicate_customer_months": rows - row["unique_customer_months"],
+        "rows_with_unknown_product_flag": row["unknown_product_rows"],
         "null_rate": {
             k.removeprefix("nulls_"): round(v / rows, 4) if rows else 0.0
             for k, v in row.items()

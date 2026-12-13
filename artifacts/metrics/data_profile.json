@@ -5,6 +5,7 @@
   "first_month": "2015-01-28",
   "last_month": "2016-05-28",
   "duplicate_customer_months": 0,
+  "rows_with_unknown_product_flag": 16063,
   "null_rate": {
     "date": 0.0,
     "customer_id": 0.0,
@@ -13,6 +14,6 @@
     "income": 0.2048,
     "segment": 0.0139,
     "is_active": 0.002,
-    "is_new": 0.002
+    "joined_recently": 0.002
   }
 }
