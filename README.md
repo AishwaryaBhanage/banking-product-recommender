@@ -14,7 +14,7 @@ snapshots from January 2015 to May 2016).
 | Step | What | State |
 |---|---|---|
 | 1 | Load and clean with Polars | Done, run on the full file |
-| 2 | "Add" labels (not held in month t, held in month t+1) | Not started |
+| 2 | "Add" labels (not held in month t, held in month t+1) | Done, run on the full file |
 | 3 | Temporal train / validation / test split | Not started |
 | 4 | Models: popularity, collaborative filtering, LightGBM, hybrid | Not started |
 | 5 | MAP@7 and NDCG@7 per customer | Not started |
@@ -36,7 +36,7 @@ From `artifacts/metrics/data_profile.json`, produced by the cleaning stage:
 | Missing income | 20.5% |
 | Missing segment | 1.4% |
 | Missing age / tenure / activity | 0.2% each |
-| Rows with an unknown product flag | 16,063 (0.1%), all in Jan-Jun 2015 |
+| Rows with a missing product flag | 16,063 (0.1%), all in Jan-Jun 2015 |
 
 Two things in the data shape the later steps:
 
@@ -44,6 +44,33 @@ Two things in the data shape the later steps:
   first month must never be read as "added every product they hold".
 - Ownership is very uneven: 66% of customer-months hold a current account, while
   several products are held in under 0.2%.
+
+## Labels
+
+A label row is one customer in one month t, with that month's features and
+holdings and 24 `add_` columns. An add for product p means: not held in month t,
+held in month t+1.
+
+- Only customers present in **both** month t and the exact next calendar month
+  are labelled. Customers who first appear in t+1, or who skip a month, get no
+  label row for that pair.
+- Every feature on a label row comes from month t. The `add_` columns are the
+  only information taken from month t+1.
+
+From `artifacts/metrics/label_summary.json`:
+
+| | |
+|---|---|
+| Label rows (customer-month pairs) | 12,682,421 across 16 month pairs |
+| Adds | 561,710 |
+| Pairs with no add at all | 96.5% |
+| Test pair, April to May 2016 | 926,663 customers, 35,843 adds |
+| Test customers with at least one add | 27,875 (3.0%) |
+
+Adds in the test pair are concentrated in a few products: direct debit (10,163),
+the two payroll products (5,513 and 5,488), credit card (4,248) and current
+account (3,854). Twelve of the 24 products have fewer than 50 adds that month,
+and three have none.
 
 ## Definitions
 
@@ -67,6 +94,7 @@ src/bank_recsys/
   config.py                Config loader
   data/schema.py           Columns kept from the raw file and their clean names
   data/load.py             Read, clean, sample by customer, profile
+  labels.py                "Add" labels from consecutive calendar months
   pipelines/               One runnable command per stage
   models/ evaluation/ api/ Filled in by later steps
 tests/                     pytest unit tests
@@ -89,10 +117,12 @@ uv pip install -e ".[dev]"
 uv pip install kaggle
 ./scripts/download_data.sh
 .venv/bin/python -m bank_recsys.pipelines.prepare_data
+.venv/bin/python -m bank_recsys.pipelines.build_labels
 ```
 
 `prepare_data` writes `data/interim/clean.parquet`, a 5% customer-level sample
-for fast development, and `artifacts/metrics/data_profile.json`.
+for fast development, and `artifacts/metrics/data_profile.json`. `build_labels`
+writes `data/interim/labels.parquet` and `artifacts/metrics/label_summary.json`.
 
 ## Data cleaning decisions
 
@@ -101,11 +131,9 @@ for fast development, and `artifacts/metrics/data_profile.json`.
 - **No imputation at load time.** Missing age, tenure and income stay null. A
   fill value computed over all months would leak future information into
   training.
-- **An unknown product flag stays unknown.** The two payroll flags are null in
-  16,063 rows, all between January and June 2015. Filling them with 0 would turn
-  "unknown in month t, held in month t+1" into an add that never happened, so
-  they stay null and the label step leaves those customer-month-product cells
-  out. Carrying the previous month forward was rejected: 3,260 of these rows are
-  the customer's first month, so there is nothing to carry.
+- **A missing product flag is filled with 0 ("not held").** Only the two payroll
+  flags are ever missing (16,063 rows, all between January and June 2015). The
+  risk of a 0-fill is a fake add, "unknown in month t, held in month t+1"; we
+  counted those on the raw file and there are none, so the fill changes no label.
 - **Development sample is drawn by customer, not by row**, so each sampled
   customer keeps a complete month-by-month history.

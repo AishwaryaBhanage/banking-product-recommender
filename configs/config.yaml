@@ -10,3 +10,7 @@ data:
   profile_file: artifacts/metrics/data_profile.json
   sample_fraction: 0.05   # share of CUSTOMERS (not rows) kept in the dev sample
   age_max: 110            # ages above this are treated as data errors -> null
+
+labels:
+  labels_file: data/interim/labels.parquet
+  summary_file: artifacts/metrics/label_summary.json

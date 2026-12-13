@@ -72,10 +72,11 @@ def test_clean_nulls_implausible_age(cleaned: pl.DataFrame) -> None:
     assert cleaned.filter(pl.col("customer_id") == 103)["age"][0] is None
 
 
-def test_clean_keeps_unknown_product_flag_as_null_not_zero(cleaned: pl.DataFrame) -> None:
-    # Customer 102 has "NA" flags, customer 103 has empty ones: both are unknown, not "not held".
+def test_clean_treats_missing_product_flag_as_not_held(cleaned: pl.DataFrame) -> None:
+    assert cleaned.select(PRODUCT_COLS).null_count().sum_horizontal()[0] == 0
+    # Customer 102 has "NA" flags, customer 103 has empty ones.
     for customer_id in (102, 103):
-        assert cleaned.filter(pl.col("customer_id") == customer_id)[PRODUCT_COLS[0]][0] is None
+        assert cleaned.filter(pl.col("customer_id") == customer_id)[PRODUCT_COLS[0]][0] == 0
     assert cleaned.filter(pl.col("customer_id") == 101)[PRODUCT_COLS[0]].to_list() == [1, 0]
 
 
@@ -101,5 +102,4 @@ def test_profile_reports_size_nulls_and_duplicates(cleaned: pl.DataFrame) -> Non
     assert report["customers"] == 3
     assert report["months"] == 2
     assert report["duplicate_customer_months"] == 0
-    assert report["rows_with_unknown_product_flag"] == 2
     assert report["null_rate"]["income"] == 0.5
