@@ -13,7 +13,7 @@ snapshots from January 2015 to May 2016).
 
 | Step | What | State |
 |---|---|---|
-| 1 | Load and clean with Polars | Code and tests done; not yet run on the real file |
+| 1 | Load and clean with Polars | Done, run on the full file |
 | 2 | "Add" labels (not held in month t, held in month t+1) | Not started |
 | 3 | Temporal train / validation / test split | Not started |
 | 4 | Models: popularity, collaborative filtering, LightGBM, hybrid | Not started |
@@ -22,6 +22,27 @@ snapshots from January 2015 to May 2016).
 | 7 | FastAPI `GET /recommend/{customer_id}` | Not started |
 
 Results will be added here once the evaluation has run.
+
+## Data profile
+
+From `artifacts/metrics/data_profile.json`, produced by the cleaning stage:
+
+| | |
+|---|---|
+| Rows (one per customer per month) | 13,647,309 |
+| Customers | 956,645 |
+| Months | 17 (2015-01-28 to 2016-05-28) |
+| Duplicate customer-months | 0 |
+| Missing income | 20.5% |
+| Missing segment | 1.4% |
+| Missing age / tenure / activity | 0.2% each |
+
+Two things in the data shape the later steps:
+
+- The customer base jumps from about 632k to 830k in July 2015, so a customer's
+  first month must never be read as "added every product they hold".
+- Ownership is very uneven: 66% of customer-months hold a current account, while
+  several products are held in under 0.2%.
 
 ## Layout
 

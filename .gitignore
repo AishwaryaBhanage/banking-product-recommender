@@ -1,10 +1,9 @@
-# Data and generated outputs are never committed; folders are kept via .gitkeep
+# Data and trained models are never committed; folders are kept via .gitkeep.
+# Small result files (artifacts/metrics, artifacts/reports) ARE committed as evidence.
 data/raw/*
 data/interim/*
 data/processed/*
 artifacts/models/*
-artifacts/metrics/*
-artifacts/reports/figures/*
 !**/.gitkeep
 
 # Secrets
