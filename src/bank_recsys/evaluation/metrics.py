@@ -39,3 +39,22 @@ def average_precision_at_k(recommended: np.ndarray, actual: np.ndarray, k: int) 
     denominator = np.minimum(n_actual, k)
     ap = (precision_at_i * hits).sum(axis=1) / np.where(denominator > 0, denominator, 1)
     return np.where(n_actual > 0, ap, 0.0)
+
+
+def ndcg_at_k(recommended: np.ndarray, actual: np.ndarray, k: int) -> np.ndarray:
+    """Normalised discounted cumulative gain at k for each customer.
+
+    DCG  = sum over hit positions i of 1 / log2(i + 1), so earlier hits count more.
+    NDCG = DCG / the DCG of a perfect list, which puts every add at the top.
+    A customer with no adds scores 0.
+    """
+    recommended = recommended[:, :k]
+    filled = recommended != EMPTY
+    hits = (
+        np.take_along_axis(actual, np.where(filled, recommended, 0), axis=1).astype(bool) & filled
+    )
+    discounts = 1.0 / np.log2(np.arange(2, recommended.shape[1] + 2))
+    dcg = (hits * discounts).sum(axis=1)
+    n_ideal_hits = np.minimum(actual.sum(axis=1), k).astype(int)
+    ideal_dcg = np.concatenate([[0.0], np.cumsum(1.0 / np.log2(np.arange(2, k + 2)))])[n_ideal_hits]
+    return np.divide(dcg, ideal_dcg, out=np.zeros(len(dcg)), where=ideal_dcg > 0)

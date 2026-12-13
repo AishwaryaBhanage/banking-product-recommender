@@ -30,6 +30,30 @@ split:
   # and tune models and is NOT added back for a refit before the test month.
   final_fit_splits: [train]
 
+models:
+  dir: artifacts/models
+  summary_file: artifacts/metrics/training_summary.json
+  gbm:
+    max_rounds: 1000
+    early_stopping_rounds: 30   # stop when validation log-loss has not improved for 30 rounds
+    # Applied to every setting, not tuned. Several products have almost no add
+    # examples (0 to 40 rows), which makes unregularised multiclass boosting
+    # diverge: the TRAINING loss rose after round 10. L2 regularisation and a
+    # minimum leaf weight stop rare classes from getting extreme leaf values.
+    fixed_params:
+      learning_rate: 0.1
+      lambda_l2: 10.0
+      min_sum_hessian_in_leaf: 5.0
+    # At most 6 settings. The one with the best validation MAP@7 (adders) is kept.
+    grid:
+      - {num_leaves: 15, min_child_samples: 20}
+      - {num_leaves: 15, min_child_samples: 100}
+      - {num_leaves: 31, min_child_samples: 20}
+      - {num_leaves: 31, min_child_samples: 100}
+      - {num_leaves: 63, min_child_samples: 20}
+      - {num_leaves: 63, min_child_samples: 100}
+
 evaluation:
   top_k: 7
-  baselines_file: artifacts/metrics/baselines_validation.json
+  metrics_dir: artifacts/metrics
+  per_customer_dir: data/processed/per_customer   # per-customer scores for the paired tests

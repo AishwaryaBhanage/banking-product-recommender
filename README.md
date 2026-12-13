@@ -18,24 +18,76 @@ snapshots from January 2015 to May 2016).
 | 1 | Load and clean with Polars | Done, run on the full file |
 | 2 | "Add" labels (not held in month t, held in month t+1) | Done, run on the full file |
 | 3 | History features and temporal train / validation / test split | Done, run on the full file |
-| 4 | Models: popularity and re-activation baselines done; collaborative filtering, LightGBM, hybrid | In progress |
-| 5 | MAP@7 and NDCG@7 per customer | MAP@7 done; NDCG@7 not started |
+| 4 | Models: popularity, re-activation, collaborative filtering, LightGBM, hybrid | Done, trained on the training months |
+| 5 | MAP@7 and NDCG@7 per customer | Done on validation; test month not yet scored |
 | 6 | Hypothesis tests: paired bootstrap, Wilcoxon, Holm, slices | Not started |
 | 7 | FastAPI `GET /recommend/{customer_id}` | Not started |
 
 ## Results so far (validation month only)
 
-MAP@7 on the validation pair, March to April 2016. The test month has not been
-scored yet and will be opened once, after all models are fixed.
+Validation pair, March to April 2016. **The test month has not been scored** and
+will be opened once, after the statistical test plan is fixed.
 
-| Model | MAP@7, customers with at least one add (26,736) | MAP@7, all customers (923,414) |
-|---|---|---|
-| Popularity (most-added products, learned on training months) | 0.624 | 0.0181 |
-| Re-activation (recently lapsed products first, then popularity) | 0.763 | 0.0221 |
+| Model | MAP@7, adders | NDCG@7, adders | MAP@7, all customers | NDCG@7, all customers |
+|---|---|---|---|---|
+| Collaborative filtering (item-item cosine on holdings) | 0.556 | 0.637 | 0.0161 | 0.0184 |
+| Popularity (most-added products) | 0.624 | 0.708 | 0.0181 | 0.0205 |
+| Re-activation (recently lapsed products first) | 0.763 | 0.811 | 0.0221 | 0.0235 |
+| LightGBM (multiclass, 80 features) | 0.874 | 0.904 | 0.0253 | 0.0262 |
+| Hybrid (LightGBM + 24 CF scores) | 0.874 | 0.904 | 0.0253 | 0.0262 |
 
-The primary evaluation set is customers who add at least one product; 97% of
-customers add nothing in a month and score 0 under any model. Confidence
+"Adders" are the 26,736 validation customers who add at least one product; this
+is the primary evaluation set. 97% of the 923,414 customers add nothing and
+score 0 under any model, which is why the all-customers numbers are small.
+
+What the validation numbers say, before any significance testing:
+
+- LightGBM beats the re-activation rule by about 0.11 MAP@7.
+- The hybrid is indistinguishable from LightGBM (difference of 0.00001 in mean
+  MAP@7). The CF scores are a fixed linear function of the month-t holdings,
+  which LightGBM already sees, so they add no new information.
+- Collaborative filtering alone is worse than popularity. It is built from which
+  products are held together, and that is a different question from which
+  product is added next.
+
+Caveat: validation was used to stop LightGBM training and to choose one of six
+settings, so the two LightGBM rows are slightly optimistic. The baselines have
+no such advantage. The test month gives the fair comparison. Confidence
 intervals and paired tests come in step 6.
+
+## Models
+
+- **Popularity**: products ranked by number of adds in the training months.
+- **Re-activation**: products held in the previous five months but not now, most
+  recent first, then popularity.
+- **Collaborative filtering**: item-item cosine similarity from month-t holdings
+  in the training months (no labels). Score = sum of similarity to products held.
+- **LightGBM**: one multiclass model trained on 331,102 add rows (one row per
+  customer and added product). It predicts which product is added, given that
+  an add happens, so its outputs are ranking scores, not probabilities of adding.
+- **Hybrid**: the same LightGBM setting with 24 CF scores as extra features.
+
+All five return a customers-by-products score matrix with held products set to
+-inf, and are scored by the same metric code.
+
+LightGBM details: fixed seed, early stopping on validation log-loss, and a grid
+of six settings (`num_leaves` x `min_child_samples`) chosen on validation MAP@7.
+The six settings score between 0.8736 and 0.8743, so the choice barely matters.
+The chosen setting is `num_leaves=31, min_child_samples=100`, 116 rounds.
+
+One problem worth recording: the first training run diverged. The training loss
+itself rose after round 10, because several products have between 0 and 40 add
+examples and unregularised multiclass boosting gave them extreme leaf values.
+L2 regularisation (`lambda_l2=10`) and a minimum leaf weight
+(`min_sum_hessian_in_leaf=5`) fixed it. These are applied to every setting and
+were not tuned.
+
+Top LightGBM features by gain: direct debit held (11.6%), current account held
+(10.6%), pension payroll held (9.4%), pension payroll held in the last five
+months (8.9%), direct debit held in the last five months (7.2%), credit card
+held (6.5%), credit card held in the last five months (5.8%), tenure (4.9%),
+payroll account held (4.3%), age (4.2%). Full lists are in
+`artifacts/metrics/training_summary.json`.
 
 ## Data profile
 
@@ -170,7 +222,10 @@ src/bank_recsys/
   features.py              History features from the months before month t
   split.py                 Temporal split, boundaries read from the config
   models/baselines.py      Popularity and re-activation baselines
-  evaluation/metrics.py    Top-k ranking and per-customer average precision
+  models/cf.py             Item-item collaborative filtering
+  models/gbm.py            Multiclass LightGBM: features, training, importances
+  models/predict.py        Save, load and score all five models through one path
+  evaluation/metrics.py    Top-k ranking, per-customer average precision and NDCG
   pipelines/               One runnable command per stage
   api/                     Filled in by a later step
 tests/                     pytest unit tests
@@ -196,15 +251,20 @@ uv pip install kaggle
 .venv/bin/python -m bank_recsys.pipelines.prepare_data
 .venv/bin/python -m bank_recsys.pipelines.build_labels
 .venv/bin/python -m bank_recsys.pipelines.build_dataset
-.venv/bin/python -m bank_recsys.pipelines.evaluate_baselines
+.venv/bin/python -m bank_recsys.pipelines.train_models
+.venv/bin/python -m bank_recsys.pipelines.evaluate
 ```
 
 `prepare_data` writes `data/interim/clean.parquet`, a 5% customer-level sample
 for fast development, and `artifacts/metrics/data_profile.json`. `build_labels`
 writes `data/interim/labels.parquet` and `artifacts/metrics/label_summary.json`.
 `build_dataset` writes one Parquet file per month to `data/processed/dataset/`
-and `artifacts/metrics/split_summary.json`; `evaluate_baselines` writes
-`artifacts/metrics/baselines_validation.json`.
+and `artifacts/metrics/split_summary.json`. `train_models` saves the models to
+`artifacts/models/` (not committed) and writes `training_summary.json`;
+`evaluate` writes `validation_metrics.json`. Scoring the test month needs
+`--split test --final`, so it cannot happen by accident.
+
+On macOS, LightGBM needs the OpenMP runtime: `brew install libomp`.
 
 ## Data cleaning decisions
 

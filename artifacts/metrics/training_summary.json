@@ -1,0 +1,166 @@
+{
+  "fit_splits": [
+    "train"
+  ],
+  "seed": 42,
+  "training_add_rows": 331102,
+  "validation_add_rows": 32962,
+  "fixed_params": {
+    "learning_rate": 0.1,
+    "lambda_l2": 10.0,
+    "min_sum_hessian_in_leaf": 5.0
+  },
+  "grid": [
+    {
+      "params": {
+        "num_leaves": 15,
+        "min_child_samples": 20
+      },
+      "best_iteration": 313,
+      "validation_logloss": 0.96523,
+      "validation_map@7_adders": 0.8737
+    },
+    {
+      "params": {
+        "num_leaves": 15,
+        "min_child_samples": 100
+      },
+      "best_iteration": 275,
+      "validation_logloss": 0.96551,
+      "validation_map@7_adders": 0.8736
+    },
+    {
+      "params": {
+        "num_leaves": 31,
+        "min_child_samples": 20
+      },
+      "best_iteration": 113,
+      "validation_logloss": 0.96492,
+      "validation_map@7_adders": 0.8739
+    },
+    {
+      "params": {
+        "num_leaves": 31,
+        "min_child_samples": 100
+      },
+      "best_iteration": 116,
+      "validation_logloss": 0.96476,
+      "validation_map@7_adders": 0.8743
+    },
+    {
+      "params": {
+        "num_leaves": 63,
+        "min_child_samples": 20
+      },
+      "best_iteration": 78,
+      "validation_logloss": 0.96514,
+      "validation_map@7_adders": 0.8741
+    },
+    {
+      "params": {
+        "num_leaves": 63,
+        "min_child_samples": 100
+      },
+      "best_iteration": 75,
+      "validation_logloss": 0.96494,
+      "validation_map@7_adders": 0.8743
+    }
+  ],
+  "chosen_params": {
+    "num_leaves": 31,
+    "min_child_samples": 100
+  },
+  "lightgbm": {
+    "n_features": 80,
+    "best_iteration": 116,
+    "top_10_features_by_gain": [
+      {
+        "feature": "ind_recibo_ult1",
+        "gain_share": 0.116
+      },
+      {
+        "feature": "ind_cco_fin_ult1",
+        "gain_share": 0.106
+      },
+      {
+        "feature": "ind_nom_pens_ult1",
+        "gain_share": 0.0942
+      },
+      {
+        "feature": "held_any_5m_ind_nom_pens_ult1",
+        "gain_share": 0.0893
+      },
+      {
+        "feature": "held_any_5m_ind_recibo_ult1",
+        "gain_share": 0.0723
+      },
+      {
+        "feature": "ind_tjcr_fin_ult1",
+        "gain_share": 0.0645
+      },
+      {
+        "feature": "held_any_5m_ind_tjcr_fin_ult1",
+        "gain_share": 0.0583
+      },
+      {
+        "feature": "tenure_months",
+        "gain_share": 0.0488
+      },
+      {
+        "feature": "ind_cno_fin_ult1",
+        "gain_share": 0.043
+      },
+      {
+        "feature": "age",
+        "gain_share": 0.0415
+      }
+    ]
+  },
+  "hybrid": {
+    "n_features": 104,
+    "best_iteration": 90,
+    "validation_map@7_adders": 0.8743,
+    "top_10_features_by_gain": [
+      {
+        "feature": "ind_recibo_ult1",
+        "gain_share": 0.1043
+      },
+      {
+        "feature": "cf_score_ind_ctop_fin_ult1",
+        "gain_share": 0.072
+      },
+      {
+        "feature": "held_any_5m_ind_recibo_ult1",
+        "gain_share": 0.0719
+      },
+      {
+        "feature": "held_any_5m_ind_nom_pens_ult1",
+        "gain_share": 0.0641
+      },
+      {
+        "feature": "ind_tjcr_fin_ult1",
+        "gain_share": 0.0625
+      },
+      {
+        "feature": "ind_nom_pens_ult1",
+        "gain_share": 0.0587
+      },
+      {
+        "feature": "held_any_5m_ind_tjcr_fin_ult1",
+        "gain_share": 0.0586
+      },
+      {
+        "feature": "cf_score_ind_recibo_ult1",
+        "gain_share": 0.049
+      },
+      {
+        "feature": "tenure_months",
+        "gain_share": 0.0401
+      },
+      {
+        "feature": "age",
+        "gain_share": 0.0388
+      }
+    ]
+  }
+}
