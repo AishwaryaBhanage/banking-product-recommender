@@ -313,7 +313,8 @@ the log write.
 The API tests run against a real Postgres with a tiny model and 50 customers.
 They build the schema with the real migrations and need
 `TEST_DATABASE_URL` (the database name must contain "test"); without it they
-are skipped. Locally:
+are skipped. GitHub Actions runs them on every push against a Postgres 16
+service container, so CI runs the full suite with nothing skipped. Locally:
 
 ```
 docker compose up -d db
