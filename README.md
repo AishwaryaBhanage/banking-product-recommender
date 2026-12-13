@@ -109,6 +109,36 @@ MAP@7 of LightGBM and the re-activation rule among test-month adders.
   spread of 0.06. It is better than the rule in every band. No test was run on
   this spread, and the oldest band is the smallest (1,852 customers).
 
+### Train vs test
+
+The frozen LightGBM and the re-activation rule on adders in three months.
+"Train" is the last training pair (February to March 2016), so it is an
+in-sample number. Hit@1 is the share of adders whose top recommendation is a
+product they add; Hit@3 is the share with an added product in the top 3, which
+is what the API returns.
+
+| Metric, adders | Model | Train (in-sample) | Validation | Test |
+|---|---|---|---|---|
+| Adders | | 27,735 | 26,736 | 27,875 |
+| MAP@7 | LightGBM | 0.894 | 0.874 | 0.886 |
+| | Re-activation | 0.781 | 0.763 | 0.770 |
+| NDCG@7 | LightGBM | 0.920 | 0.904 | 0.913 |
+| | Re-activation | 0.828 | 0.811 | 0.821 |
+| Hit@1 | LightGBM | 83.3% | 80.9% | 82.2% |
+| | Re-activation | 68.8% | 67.7% | 67.8% |
+| Hit@3 | LightGBM | 94.9% | 92.9% | 94.1% |
+| | Re-activation | 89.0% | 85.8% | 86.7% |
+
+LightGBM's train−test gap is 0.009 MAP@7 (0.894 against 0.886), so the model is
+overfitting very little; the re-activation rule, which has nothing to overfit,
+moves by a similar 0.011 between the same two months, so most of the gap is
+ordinary month-to-month variation.
+
+Hit@1 and Hit@3 were not part of the pre-registered analysis. They were
+computed afterwards by re-ranking adders with the frozen models (checked by
+file hash); the recomputed AP@7 equals the saved per-customer AP@7 exactly for
+validation and test. No test was run on them.
+
 ## Validation results (March to April 2016)
 
 These were seen during development and were used to stop LightGBM training and
@@ -417,6 +447,7 @@ uv pip install kaggle
 .venv/bin/python -m bank_recsys.pipelines.ablation                  # validation only
 .venv/bin/python -m bank_recsys.pipelines.evaluate --split test --final   # refuses to run twice
 .venv/bin/python -m bank_recsys.pipelines.run_stats                 # tests, slices, forest plot
+.venv/bin/python -m bank_recsys.pipelines.report_splits             # read-only train / validation / test table
 .venv/bin/python -m bank_recsys.pipelines.experiment_add_cf   # optional: add-based CF experiment
 ```
 

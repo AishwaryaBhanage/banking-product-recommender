@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from bank_recsys.evaluation.metrics import EMPTY, average_precision_at_k, ndcg_at_k
+from bank_recsys.evaluation.metrics import EMPTY, average_precision_at_k, hit_at_k, ndcg_at_k
 from bank_recsys.evaluation.slices import add_type, age_band
 from bank_recsys.evaluation.stats import (
     effect_summary,
@@ -41,6 +41,13 @@ def test_average_precision_at_7_matches_a_hand_computed_example() -> None:
     recommended = np.array([[5, 0, 2, 1, 3, 4, 8]])  # hits at positions 1, 3 and 7
     expected = (1 / 1 + 2 / 3 + 3 / 7) / 3
     assert average_precision_at_k(recommended, actual, k=7) == pytest.approx([expected])
+
+
+def test_hit_at_k_is_one_when_any_added_product_is_in_the_top_k() -> None:
+    actual = np.array([[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 0, 0, 0]])
+    recommended = np.array([[1, 0, 2], [0, 1, 3], [0, 1, 2], [EMPTY, EMPTY, 0]])
+    assert hit_at_k(recommended, actual, k=1).tolist() == [1.0, 0.0, 0.0, 0.0]
+    assert hit_at_k(recommended, actual, k=3).tolist() == [1.0, 1.0, 0.0, 1.0]
 
 
 # ---------- paired bootstrap ----------

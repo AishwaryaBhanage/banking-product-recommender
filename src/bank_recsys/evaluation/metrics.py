@@ -58,3 +58,13 @@ def ndcg_at_k(recommended: np.ndarray, actual: np.ndarray, k: int) -> np.ndarray
     n_ideal_hits = np.minimum(actual.sum(axis=1), k).astype(int)
     ideal_dcg = np.concatenate([[0.0], np.cumsum(1.0 / np.log2(np.arange(2, k + 2)))])[n_ideal_hits]
     return np.divide(dcg, ideal_dcg, out=np.zeros(len(dcg)), where=ideal_dcg > 0)
+
+
+def hit_at_k(recommended: np.ndarray, actual: np.ndarray, k: int) -> np.ndarray:
+    """1.0 for each customer with at least one added product in their top k, else 0.0."""
+    recommended = recommended[:, :k]
+    filled = recommended != EMPTY
+    hits = (
+        np.take_along_axis(actual, np.where(filled, recommended, 0), axis=1).astype(bool) & filled
+    )
+    return hits.any(axis=1).astype(float)
