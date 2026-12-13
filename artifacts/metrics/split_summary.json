@@ -1,0 +1,461 @@
+{
+  "history_window": 5,
+  "per_split": {
+    "train": {
+      "months": [
+        "2015-06",
+        "2015-07",
+        "2015-08",
+        "2015-09",
+        "2015-10",
+        "2015-11",
+        "2015-12",
+        "2016-01",
+        "2016-02"
+      ],
+      "rows": 7700888,
+      "adders": 262904,
+      "adds": 331102
+    },
+    "validation": {
+      "months": [
+        "2016-03"
+      ],
+      "rows": 923414,
+      "adders": 26736,
+      "adds": 32962
+    },
+    "test": {
+      "months": [
+        "2016-04"
+      ],
+      "rows": 926663,
+      "adders": 27875,
+      "adds": 35843
+    }
+  },
+  "per_month": [
+    {
+      "month_t": "2015-06",
+      "split": "train",
+      "rows": 630249,
+      "adders": 26097,
+      "adds": 33362,
+      "rows_with_full_history": 612065,
+      "rows_with_no_history": 3214
+    },
+    {
+      "month_t": "2015-07",
+      "split": "train",
+      "rows": 828361,
+      "adders": 24326,
+      "adds": 29490,
+      "rows_with_full_history": 615287,
+      "rows_with_no_history": 193581
+    },
+    {
+      "month_t": "2015-08",
+      "split": "train",
+      "rows": 841795,
+      "adders": 28479,
+      "adds": 35696,
+      "rows_with_full_history": 618348,
+      "rows_with_no_history": 14444
+    },
+    {
+      "month_t": "2015-09",
+      "split": "train",
+      "rows": 863690,
+      "adders": 32208,
+      "adds": 39803,
+      "rows_with_full_history": 620864,
+      "rows_with_no_history": 23156
+    },
+    {
+      "month_t": "2015-10",
+      "split": "train",
+      "rows": 890170,
+      "adders": 28036,
+      "adds": 35215,
+      "rows_with_full_history": 623496,
+      "rows_with_no_history": 27921
+    },
+    {
+      "month_t": "2015-11",
+      "split": "train",
+      "rows": 904294,
+      "adders": 33684,
+      "adds": 42353,
+      "rows_with_full_history": 626195,
+      "rows_with_no_history": 15410
+    },
+    {
+      "month_t": "2015-12",
+      "split": "train",
+      "rows": 908930,
+      "adders": 26268,
+      "adds": 30956,
+      "rows_with_full_history": 822452,
+      "rows_with_no_history": 7324
+    },
+    {
+      "month_t": "2016-01",
+      "split": "train",
+      "rows": 914329,
+      "adders": 36071,
+      "adds": 49024,
+      "rows_with_full_history": 835431,
+      "rows_with_no_history": 6781
+    },
+    {
+      "month_t": "2016-02",
+      "split": "train",
+      "rows": 919070,
+      "adders": 27735,
+      "adds": 35203,
+      "rows_with_full_history": 856939,
+      "rows_with_no_history": 6043
+    },
+    {
+      "month_t": "2016-03",
+      "split": "validation",
+      "rows": 923414,
+      "adders": 26736,
+      "adds": 32962,
+      "rows_with_full_history": 883185,
+      "rows_with_no_history": 5514
+    },
+    {
+      "month_t": "2016-04",
+      "split": "test",
+      "rows": 926663,
+      "adders": 27875,
+      "adds": 35843,
+      "rows_with_full_history": 897378,
+      "rows_with_no_history": 4383
+    }
+  ],
+  "n_model_features": 80,
+  "model_features": [
+    {
+      "feature": "age",
+      "source": "month t"
+    },
+    {
+      "feature": "tenure_months",
+      "source": "month t"
+    },
+    {
+      "feature": "income",
+      "source": "month t"
+    },
+    {
+      "feature": "segment",
+      "source": "month t"
+    },
+    {
+      "feature": "is_active",
+      "source": "month t"
+    },
+    {
+      "feature": "joined_recently",
+      "source": "month t"
+    },
+    {
+      "feature": "income_missing",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_ahor_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_aval_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_cco_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_cder_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_cno_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_ctju_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_ctma_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_ctop_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_ctpp_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_deco_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_deme_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_dela_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_ecue_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_fond_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_hip_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_plan_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_pres_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_reca_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_tjcr_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_valo_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_viv_fin_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_nomina_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_nom_pens_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "ind_recibo_ult1",
+      "source": "month t"
+    },
+    {
+      "feature": "held_lag1_ind_ahor_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_aval_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_cco_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_cder_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_cno_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_ctju_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_ctma_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_ctop_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_ctpp_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_deco_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_deme_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_dela_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_ecue_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_fond_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_hip_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_plan_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_pres_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_reca_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_tjcr_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_valo_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_viv_fin_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_nomina_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_nom_pens_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_lag1_ind_recibo_ult1",
+      "source": "month t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_ahor_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_aval_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_cco_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_cder_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_cno_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_ctju_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_ctma_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_ctop_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_ctpp_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_deco_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_deme_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_dela_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_ecue_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_fond_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_hip_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_plan_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_pres_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_reca_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_tjcr_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_valo_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_viv_fin_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_nomina_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_nom_pens_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "held_any_5m_ind_recibo_ult1",
+      "source": "months t-5 .. t-1"
+    },
+    {
+      "feature": "history_months",
+      "source": "months t-5 .. t-1"
+    }
+  ]
+}

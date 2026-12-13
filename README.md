@@ -15,13 +15,25 @@ snapshots from January 2015 to May 2016).
 |---|---|---|
 | 1 | Load and clean with Polars | Done, run on the full file |
 | 2 | "Add" labels (not held in month t, held in month t+1) | Done, run on the full file |
-| 3 | Temporal train / validation / test split | Not started |
-| 4 | Models: popularity, collaborative filtering, LightGBM, hybrid | Not started |
-| 5 | MAP@7 and NDCG@7 per customer | Not started |
+| 3 | History features and temporal train / validation / test split | Done, run on the full file |
+| 4 | Models: popularity and re-activation baselines done; collaborative filtering, LightGBM, hybrid | In progress |
+| 5 | MAP@7 and NDCG@7 per customer | MAP@7 done; NDCG@7 not started |
 | 6 | Hypothesis tests: paired bootstrap, Wilcoxon, Holm, slices | Not started |
 | 7 | FastAPI `GET /recommend/{customer_id}` | Not started |
 
-Results will be added here once the evaluation has run.
+## Results so far (validation month only)
+
+MAP@7 on the validation pair, March to April 2016. The test month has not been
+scored yet and will be opened once, after all models are fixed.
+
+| Model | MAP@7, customers with at least one add (26,736) | MAP@7, all customers (923,414) |
+|---|---|---|
+| Popularity (most-added products, learned on training months) | 0.624 | 0.0181 |
+| Re-activation (recently lapsed products first, then popularity) | 0.763 | 0.0221 |
+
+The primary evaluation set is customers who add at least one product; 97% of
+customers add nothing in a month and score 0 under any model. Confidence
+intervals and paired tests come in step 6.
 
 ## Data profile
 
@@ -72,6 +84,38 @@ the two payroll products (5,513 and 5,488), credit card (4,248) and current
 account (3,854). Twelve of the 24 products have fewer than 50 adds that month,
 and three have none.
 
+## History features and split
+
+History features describe what a customer held **before** month t, over a fixed
+5-month window so they mean the same thing in every month:
+
+| Feature group | Count | Read from |
+|---|---|---|
+| Age, tenure, income, segment, activity, recently joined | 6 | month t |
+| Income-missing flag | 1 | month t |
+| Product held | 24 | month t |
+| `held_lag1_<product>` | 24 | month t-1 |
+| `held_any_5m_<product>` | 24 | months t-5 to t-1 |
+| `history_months` (how many of those months have a row) | 1 | months t-5 to t-1 |
+
+- Lags are matched by calendar month. A customer with no row in a lag month gets
+  null, never the next-oldest row. Null keeps "no data" apart from "not held",
+  and `history_months` says how much of the window was observed.
+- Months before 2015-06 are dropped because they have no full 5-month window.
+  Customers who joined recently are kept, with nulls.
+
+Splits are defined by month t, with the boundaries in `configs/config.yaml`:
+
+| Split | Month t | Label rows | Customers with an add |
+|---|---|---|---|
+| Train | 2015-06 to 2016-02 (9 months) | 7,700,888 | 262,904 |
+| Validation | 2016-03 | 923,414 | 26,736 |
+| Test | 2016-04 | 926,663 | 27,875 |
+
+No training row's features read a month later than February 2016. The last
+training row is labelled from March 2016 holdings, which the validation rows use
+as features; that mirrors real use, where month t is known when predicting t+1.
+
 ## Limitations
 
 - **Most "adds" are re-activations, not first-time purchases.** In the test pair
@@ -107,8 +151,12 @@ src/bank_recsys/
   data/schema.py           Columns kept from the raw file and their clean names
   data/load.py             Read, clean, sample by customer, profile
   labels.py                "Add" labels from consecutive calendar months
+  features.py              History features from the months before month t
+  split.py                 Temporal split, boundaries read from the config
+  models/baselines.py      Popularity and re-activation baselines
+  evaluation/metrics.py    Top-k ranking and per-customer average precision
   pipelines/               One runnable command per stage
-  models/ evaluation/ api/ Filled in by later steps
+  api/                     Filled in by a later step
 tests/                     pytest unit tests
 scripts/download_data.sh   Kaggle download
 artifacts/                 Metrics (JSON), plots, trained models
@@ -130,11 +178,16 @@ uv pip install kaggle
 ./scripts/download_data.sh
 .venv/bin/python -m bank_recsys.pipelines.prepare_data
 .venv/bin/python -m bank_recsys.pipelines.build_labels
+.venv/bin/python -m bank_recsys.pipelines.build_dataset
+.venv/bin/python -m bank_recsys.pipelines.evaluate_baselines
 ```
 
 `prepare_data` writes `data/interim/clean.parquet`, a 5% customer-level sample
 for fast development, and `artifacts/metrics/data_profile.json`. `build_labels`
 writes `data/interim/labels.parquet` and `artifacts/metrics/label_summary.json`.
+`build_dataset` writes one Parquet file per month to `data/processed/dataset/`
+and `artifacts/metrics/split_summary.json`; `evaluate_baselines` writes
+`artifacts/metrics/baselines_validation.json`.
 
 ## Data cleaning decisions
 

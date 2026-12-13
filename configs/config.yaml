@@ -14,3 +14,19 @@ data:
 labels:
   labels_file: data/interim/labels.parquet
   summary_file: artifacts/metrics/label_summary.json
+
+features:
+  history_window: 5       # fixed number of earlier months read for history features
+  dataset_dir: data/processed/dataset
+  summary_file: artifacts/metrics/split_summary.json
+
+# Splits are defined by month t (the feature month). Labels come from month t+1.
+split:
+  train_first: "2015-06"  # first month with a full 5-month history window
+  train_last: "2016-02"
+  validation: "2016-03"
+  test: "2016-04"
+
+evaluation:
+  top_k: 7
+  baselines_file: artifacts/metrics/baselines_validation.json
