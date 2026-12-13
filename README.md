@@ -1,5 +1,7 @@
 # Next-Best Banking Product Recommender
 
+[![CI](https://github.com/AishwaryaBhanage/banking-product-recommender/actions/workflows/ci.yml/badge.svg)](https://github.com/AishwaryaBhanage/banking-product-recommender/actions/workflows/ci.yml)
+
 For each bank customer, rank 24 banking products by how likely the customer is
 to **add** each one next month, and test statistically which ranking method is
 best.
@@ -183,8 +185,9 @@ notebooks/                 Exploration only; the pipeline never depends on them
 uv venv --python 3.12
 uv pip install -e ".[dev]"
 
-# Lint and test
+# Lint and test (GitHub Actions runs the same three commands on every push)
 .venv/bin/ruff check .
+.venv/bin/ruff format --check .
 .venv/bin/pytest
 
 # Data (needs a Kaggle API token and the competition rules accepted)
