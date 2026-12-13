@@ -19,14 +19,100 @@ snapshots from January 2015 to May 2016).
 | 2 | "Add" labels (not held in month t, held in month t+1) | Done, run on the full file |
 | 3 | History features and temporal train / validation / test split | Done, run on the full file |
 | 4 | Models: popularity, re-activation, collaborative filtering, LightGBM, hybrid | Done, trained on the training months |
-| 5 | MAP@7 and NDCG@7 per customer | Done on validation; models frozen, test month not yet scored |
-| 6 | Hypothesis tests: paired bootstrap, Wilcoxon, Holm, slices | Not started |
+| 5 | MAP@7 and NDCG@7 per customer | Done; test month scored once |
+| 6 | Hypothesis tests: paired bootstrap, Wilcoxon, Holm, slices | Done on the test month |
 | 7 | FastAPI `GET /recommend/{customer_id}` | Not started |
 
-## Results so far (validation month only)
+## Results (test month, April to May 2016)
 
-Validation pair, March to April 2016. **The test month has not been scored** and
-will be opened once, after the statistical test plan is fixed.
+The test month was scored once, after the models and the analysis plan were
+frozen (see "Frozen models"). 27,875 of the 926,663 test customers add at least
+one product; they are the primary evaluation set.
+
+| Model | MAP@7, adders | NDCG@7, adders | MAP@7, all customers | NDCG@7, all customers |
+|---|---|---|---|---|
+| Collaborative filtering (item-item cosine on holdings) | 0.581 | 0.657 | 0.0175 | 0.0198 |
+| Popularity (most-added products) | 0.637 | 0.724 | 0.0192 | 0.0218 |
+| Re-activation (recently lapsed products first) | 0.770 | 0.821 | 0.0232 | 0.0247 |
+| LightGBM (multiclass, 80 features) | 0.886 | 0.913 | 0.0266 | 0.0275 |
+| Hybrid (LightGBM + 24 CF scores) | 0.886 | 0.913 | 0.0266 | 0.0274 |
+
+### Hypothesis tests
+
+Four paired comparisons, fixed in the config before the test month was scored.
+Each compares two models on the same 27,875 adders, using per-customer AP@7.
+The main result is the 95% paired bootstrap interval of the mean difference
+(10,000 customer-level resamples, seed 42). The Wilcoxon signed-rank test is
+supporting evidence; its p-values are Holm-adjusted across the four.
+
+| Comparison (A − B) | Mean difference in MAP@7 | 95% interval | A better / worse / same | Tied pairs | Wilcoxon p (Holm) |
+|---|---|---|---|---|---|
+| LightGBM − re-activation (headline) | +0.1157 | +0.1124 to +0.1189 | 27.8% / 6.0% / 66.2% | 66.2% | < 1e-300 |
+| Hybrid − LightGBM (expected: none) | +0.0001 | −0.0007 to +0.0008 | 2.8% / 2.8% / 94.4% | 94.4% | 0.90 |
+| LightGBM − CF | +0.3042 | +0.2998 to +0.3087 | 54.4% / 7.0% / 38.6% | 38.6% | < 1e-300 |
+| CF − popularity | −0.0558 | −0.0601 to −0.0516 | 33.9% / 38.0% / 28.0% | 28.0% | 6e-131 |
+
+![Paired differences on the test month](artifacts/plots/forest.png)
+
+What this supports:
+
+- **LightGBM beats the re-activation rule** by 0.116 MAP@7, and the interval is
+  far from zero. It ranks better for 28% of adders and worse for 6%.
+- **The hybrid is not different from LightGBM.** The interval is centred on zero
+  and is about ±0.0008 wide, so any real difference is smaller than that.
+  This is a failure to find a difference, bounded by the interval, not proof of
+  exact equality.
+- **Collaborative filtering on holdings is worse than popularity**, by 0.056.
+- The NDCG@7 differences have the same signs and similar sizes; they are in
+  `artifacts/metrics/stats_results.json`.
+
+How to read the statistics:
+
+- Wilcoxon drops tied pairs, so it speaks only for customers the two models
+  rank differently (34% of adders in the headline comparison, 6% for the
+  hybrid). It also tests direction and rank, not the size of the mean gap. That
+  is why the bootstrap interval is the main result.
+- With about 28,000 customers, tiny p-values are expected for any real
+  difference. The size of the effect is the informative number.
+- Customers who add nothing score 0 under every model. The all-customers
+  difference is therefore the adders' difference times 3.0% (the share of
+  adders), and was not tested separately.
+- These are one month and one bank. The interval covers sampling of customers
+  within this month, not month-to-month variation.
+
+### Slices (descriptive, no tests)
+
+MAP@7 of LightGBM and the re-activation rule among test-month adders.
+
+| Slice | n | LightGBM | Re-activation | Difference |
+|---|---|---|---|---|
+| All adds are re-activations | 15,153 | 0.980 | 0.977 | +0.003 |
+| All adds are first-time adds | 12,246 | 0.769 | 0.511 | +0.258 |
+| Mixed | 476 | 0.875 | 0.829 | +0.046 |
+| Recently joined (`ind_nuevo` = 1) | 4,686 | 0.874 | 0.496 | +0.378 |
+| Others | 23,189 | 0.888 | 0.825 | +0.063 |
+| Age under 25 | 2,480 | 0.908 | 0.760 | +0.148 |
+| Age 25 to 34 | 5,676 | 0.894 | 0.773 | +0.121 |
+| Age 35 to 49 | 12,304 | 0.890 | 0.793 | +0.097 |
+| Age 50 to 64 | 5,563 | 0.870 | 0.757 | +0.114 |
+| Age 65 and over | 1,852 | 0.849 | 0.662 | +0.187 |
+
+- **The whole gain is on first-time adds.** When a customer re-activates a
+  product, the simple rule is already at 0.98 and LightGBM adds nothing. When
+  the add is a first-time add, LightGBM scores 0.77 against 0.51. First-time
+  adds are also where LightGBM itself is weakest.
+- "First-time" means not held in the previous five months; older history is
+  not looked at.
+- **Recently joined customers** gain most, because they have little history for
+  the rule to use.
+- **Age:** LightGBM's MAP@7 falls from 0.91 under 25 to 0.85 at 65 and over, a
+  spread of 0.06. It is better than the rule in every band. No test was run on
+  this spread, and the oldest band is the smallest (1,852 customers).
+
+## Validation results (March to April 2016)
+
+These were seen during development and were used to stop LightGBM training and
+choose its setting. The test results above are the fair comparison.
 
 | Model | MAP@7, adders | NDCG@7, adders | MAP@7, all customers | NDCG@7, all customers |
 |---|---|---|---|---|
@@ -40,20 +126,9 @@ will be opened once, after the statistical test plan is fixed.
 is the primary evaluation set. 97% of the 923,414 customers add nothing and
 score 0 under any model, which is why the all-customers numbers are small.
 
-What the validation numbers say, before any significance testing:
-
-- LightGBM beats the re-activation rule by about 0.11 MAP@7.
-- The hybrid is indistinguishable from LightGBM (difference of 0.00002 in mean
-  MAP@7; it ranks better for 815 customers and worse for 775). The CF scores are a fixed linear function of the month-t holdings,
-  which LightGBM already sees, so they add no new information.
-- Collaborative filtering alone is worse than popularity. It is built from which
-  products are held together, and that is a different question from which
-  product is added next.
-
-Caveat: validation was used to stop LightGBM training and to choose one of six
-settings, so the two LightGBM rows are slightly optimistic. The baselines have
-no such advantage. The test month gives the fair comparison. Confidence
-intervals and paired tests come in step 6.
+The test month confirmed the validation picture: the ordering of the five
+models is the same, and LightGBM's lead over the re-activation rule was 0.111
+on validation and 0.116 on test.
 
 ## Models
 
@@ -308,6 +383,9 @@ src/bank_recsys/
   models/add_cf.py         Add-based CF features (one pre-registered experiment)
   models/gbm.py            Multiclass LightGBM: features, training, importances
   models/predict.py        Save, load and score all five models through one path
+  evaluation/stats.py      Paired bootstrap, Wilcoxon, Holm, effect sizes
+  evaluation/slices.py     Add type and age bands for the descriptive slices
+  evaluation/plots.py      Forest plot and ablation chart
   evaluation/metrics.py    Top-k ranking, per-customer average precision and NDCG
   pipelines/               One runnable command per stage
   api/                     Filled in by a later step
@@ -336,6 +414,9 @@ uv pip install kaggle
 .venv/bin/python -m bank_recsys.pipelines.build_dataset
 .venv/bin/python -m bank_recsys.pipelines.train_models
 .venv/bin/python -m bank_recsys.pipelines.evaluate
+.venv/bin/python -m bank_recsys.pipelines.ablation                  # validation only
+.venv/bin/python -m bank_recsys.pipelines.evaluate --split test --final   # refuses to run twice
+.venv/bin/python -m bank_recsys.pipelines.run_stats                 # tests, slices, forest plot
 .venv/bin/python -m bank_recsys.pipelines.experiment_add_cf   # optional: add-based CF experiment
 ```
 

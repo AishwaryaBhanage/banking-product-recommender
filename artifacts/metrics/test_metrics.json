@@ -1,0 +1,44 @@
+{
+  "split": "test",
+  "k": 7,
+  "customers": 926663,
+  "adders": 27875,
+  "model_sha256": {
+    "popularity.npy": "62974b6d3eaaed7e905be11121c762df9bb43c05f2bc342f743700c075b248b1",
+    "cf_similarity.npy": "25126351ce25618f5eef6856fb279669f863c0a9a1a435837512d2781993fc39",
+    "lightgbm.txt": "21771a642c4c0d6a0de26e6f29d8919ec89c59ff9b336cbb9b12af533edd3f41",
+    "hybrid.txt": "f7faa46c2a8c3a0108526e1663d9ff11b7069d40e7d6bbf03f93e78e2eed48f3"
+  },
+  "models": {
+    "popularity": {
+      "map@7_adders": 0.6371,
+      "ndcg@7_adders": 0.7235,
+      "map@7_all_customers": 0.0192,
+      "ndcg@7_all_customers": 0.0218
+    },
+    "reactivation": {
+      "map@7_adders": 0.7698,
+      "ndcg@7_adders": 0.8205,
+      "map@7_all_customers": 0.0232,
+      "ndcg@7_all_customers": 0.0247
+    },
+    "cf": {
+      "map@7_adders": 0.5813,
+      "ndcg@7_adders": 0.6573,
+      "map@7_all_customers": 0.0175,
+      "ndcg@7_all_customers": 0.0198
+    },
+    "lightgbm": {
+      "map@7_adders": 0.8855,
+      "ndcg@7_adders": 0.9126,
+      "map@7_all_customers": 0.0266,
+      "ndcg@7_all_customers": 0.0275
+    },
+    "hybrid": {
+      "map@7_adders": 0.8856,
+      "ndcg@7_adders": 0.9125,
+      "map@7_all_customers": 0.0266,
+      "ndcg@7_all_customers": 0.0274
+    }
+  }
+}
