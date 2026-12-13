@@ -1,0 +1,12 @@
+# Single source of truth for paths and parameters.
+# Code reads values from here instead of hard-coding them.
+
+seed: 42
+
+data:
+  raw_file: data/raw/train_ver2.csv
+  clean_file: data/interim/clean.parquet
+  sample_file: data/interim/clean_sample.parquet
+  profile_file: artifacts/metrics/data_profile.json
+  sample_fraction: 0.05   # share of CUSTOMERS (not rows) kept in the dev sample
+  age_max: 110            # ages above this are treated as data errors -> null

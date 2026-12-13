@@ -1,0 +1,33 @@
+# Data and generated outputs are never committed; folders are kept via .gitkeep
+data/raw/*
+data/interim/*
+data/processed/*
+artifacts/models/*
+artifacts/metrics/*
+artifacts/reports/figures/*
+!**/.gitkeep
+
+# Secrets
+.env
+kaggle.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Frontend
+node_modules/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
