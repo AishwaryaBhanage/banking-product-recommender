@@ -15,7 +15,9 @@
       ],
       "rows": 7700888,
       "adders": 262904,
-      "adds": 331102
+      "adds": 331102,
+      "reactivations": 171464,
+      "reactivation_share": 0.5179
     },
     "validation": {
       "months": [
@@ -23,7 +25,9 @@
       ],
       "rows": 923414,
       "adders": 26736,
-      "adds": 32962
+      "adds": 32962,
+      "reactivations": 17651,
+      "reactivation_share": 0.5355
     },
     "test": {
       "months": [
@@ -41,6 +45,7 @@
       "rows": 630249,
       "adders": 26097,
       "adds": 33362,
+      "reactivations": 17364,
       "rows_with_full_history": 612065,
       "rows_with_no_history": 3214
     },
@@ -50,6 +55,7 @@
       "rows": 828361,
       "adders": 24326,
       "adds": 29490,
+      "reactivations": 12941,
       "rows_with_full_history": 615287,
       "rows_with_no_history": 193581
     },
@@ -59,6 +65,7 @@
       "rows": 841795,
       "adders": 28479,
       "adds": 35696,
+      "reactivations": 20055,
       "rows_with_full_history": 618348,
       "rows_with_no_history": 14444
     },
@@ -68,6 +75,7 @@
       "rows": 863690,
       "adders": 32208,
       "adds": 39803,
+      "reactivations": 19474,
       "rows_with_full_history": 620864,
       "rows_with_no_history": 23156
     },
@@ -77,6 +85,7 @@
       "rows": 890170,
       "adders": 28036,
       "adds": 35215,
+      "reactivations": 16666,
       "rows_with_full_history": 623496,
       "rows_with_no_history": 27921
     },
@@ -86,6 +95,7 @@
       "rows": 904294,
       "adders": 33684,
       "adds": 42353,
+      "reactivations": 18670,
       "rows_with_full_history": 626195,
       "rows_with_no_history": 15410
     },
@@ -95,6 +105,7 @@
       "rows": 908930,
       "adders": 26268,
       "adds": 30956,
+      "reactivations": 14951,
       "rows_with_full_history": 822452,
       "rows_with_no_history": 7324
     },
@@ -104,6 +115,7 @@
       "rows": 914329,
       "adders": 36071,
       "adds": 49024,
+      "reactivations": 32030,
       "rows_with_full_history": 835431,
       "rows_with_no_history": 6781
     },
@@ -113,6 +125,7 @@
       "rows": 919070,
       "adders": 27735,
       "adds": 35203,
+      "reactivations": 19313,
       "rows_with_full_history": 856939,
       "rows_with_no_history": 6043
     },
@@ -122,6 +135,7 @@
       "rows": 923414,
       "adders": 26736,
       "adds": 32962,
+      "reactivations": 17651,
       "rows_with_full_history": 883185,
       "rows_with_no_history": 5514
     },
@@ -131,6 +145,7 @@
       "rows": 926663,
       "adders": 27875,
       "adds": 35843,
+      "reactivations": null,
       "rows_with_full_history": 897378,
       "rows_with_no_history": 4383
     }

@@ -10,9 +10,9 @@ import polars as pl
 
 from bank_recsys.config import load_config
 from bank_recsys.data.schema import PRODUCT_COLS
-from bank_recsys.features import add_history, model_feature_sources, month_number
+from bank_recsys.features import add_history, any_col, model_feature_sources, month_number
 from bank_recsys.labels import add_col
-from bank_recsys.split import split_expr, split_from_config
+from bank_recsys.split import TEST, TRAIN, VALIDATION, split_expr, split_from_config
 
 
 def main() -> None:
@@ -39,6 +39,10 @@ def main() -> None:
         old_file.unlink()
 
     add_cols = [add_col(p) for p in PRODUCT_COLS]
+    # An add of a product the customer held somewhere in the history window is a re-activation.
+    reactivations = pl.sum_horizontal(
+        [(pl.col(add_col(p)) == 1) & (pl.col(any_col(p, window)) == 1) for p in PRODUCT_COLS]
+    )
     per_month = []
     for month_t in split.all_months:
         frame = (
@@ -46,14 +50,19 @@ def main() -> None:
             .with_columns(split_expr(split), pl.sum_horizontal(add_cols).alias("n_adds"))
             .collect()
         )
+        name = split.name_for(month_t)
         frame.write_parquet(dataset_dir / f"{month_t:%Y-%m}.parquet")
         per_month.append(
             {
                 "month_t": f"{month_t:%Y-%m}",
-                "split": split.name_for(month_t),
+                "split": name,
                 "rows": frame.height,
                 "adders": int((frame["n_adds"] > 0).sum()),
                 "adds": int(frame["n_adds"].sum()),
+                # Not measured on the test month: this number motivates a modelling choice.
+                "reactivations": None
+                if name == TEST
+                else int(frame.select(reactivations.sum()).item()),
                 "rows_with_full_history": int((frame["history_months"] == window).sum()),
                 "rows_with_no_history": int((frame["history_months"] == 0).sum()),
             }
@@ -61,7 +70,7 @@ def main() -> None:
         print(per_month[-1])
 
     per_split = {}
-    for name in ("train", "validation", "test"):
+    for name in (TRAIN, VALIDATION, TEST):
         months = [m for m in per_month if m["split"] == name]
         per_split[name] = {
             "months": [m["month_t"] for m in months],
@@ -69,6 +78,10 @@ def main() -> None:
             "adders": sum(m["adders"] for m in months),
             "adds": sum(m["adds"] for m in months),
         }
+        if name != TEST:
+            re = sum(m["reactivations"] for m in months)
+            per_split[name]["reactivations"] = re
+            per_split[name]["reactivation_share"] = round(re / per_split[name]["adds"], 4)
 
     features = model_feature_sources(PRODUCT_COLS, window)
     summary = {

@@ -26,6 +26,9 @@ split:
   train_last: "2016-02"
   validation: "2016-03"
   test: "2016-04"
+  # The final model is fit on these splits only. Validation is used to compare
+  # and tune models and is NOT added back for a refit before the test month.
+  final_fit_splits: [train]
 
 evaluation:
   top_k: 7

@@ -86,6 +86,13 @@ and three have none.
 
 ## History features and split
 
+Why history features: in the training months, 52% of adds (171,464 of 331,102)
+are products the customer had held at some point in the previous five months,
+and 54% in the validation month (17,651 of 32,962). Most adds are a lapsed
+product coming back, so what a customer held recently is the strongest signal
+available. This figure was measured on training and validation months only; the
+test month played no part in the decision.
+
 History features describe what a customer held **before** month t, over a fixed
 5-month window so they mean the same thing in every month:
 
@@ -116,12 +123,19 @@ No training row's features read a month later than February 2016. The last
 training row is labelled from March 2016 holdings, which the validation rows use
 as features; that mirrors real use, where month t is known when predicting t+1.
 
+**The final model is trained on the training months only.** Validation is used to
+compare and tune models and is not added back for a refit before the test month
+(`final_fit_splits: [train]` in the config). The test score therefore comes from
+exactly the model that was selected on validation.
+
 ## Limitations
 
-- **Most "adds" are re-activations, not first-time purchases.** In the test pair
-  (April to May 2016), 22,717 of 35,843 adds (63%) are products the customer had
-  already held in an earlier month, and 12,933 (36%) were held as recently as
-  March. Payroll, pension payroll and direct debit switch off and on when a
+- **Most "adds" are re-activations, not first-time purchases.** Reported result
+  for the test pair (April to May 2016), measured after the modelling choices
+  were fixed: 22,717 of 35,843 adds (63%) are products the customer had already
+  held in any earlier month of the data, and 12,933 (36%) were held as recently
+  as March. (The 52% and 54% quoted above use a five-month look-back, so they
+  are lower than this any-earlier-month figure.) Payroll, pension payroll and direct debit switch off and on when a
   salary or bill lands a month late: 74% of direct-debit adds and about 70% of
   payroll adds are re-activations, against 13% for the e-account. The data starts
   in January 2015, so 63% is a lower bound. The add definition is kept because
