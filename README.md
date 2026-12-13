@@ -43,8 +43,8 @@ score 0 under any model, which is why the all-customers numbers are small.
 What the validation numbers say, before any significance testing:
 
 - LightGBM beats the re-activation rule by about 0.11 MAP@7.
-- The hybrid is indistinguishable from LightGBM (difference of 0.00001 in mean
-  MAP@7). The CF scores are a fixed linear function of the month-t holdings,
+- The hybrid is indistinguishable from LightGBM (difference of 0.00002 in mean
+  MAP@7; it ranks better for 815 customers and worse for 775). The CF scores are a fixed linear function of the month-t holdings,
   which LightGBM already sees, so they add no new information.
 - Collaborative filtering alone is worse than popularity. It is built from which
   products are held together, and that is a different question from which
