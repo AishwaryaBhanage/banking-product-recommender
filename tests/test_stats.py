@@ -132,3 +132,50 @@ def test_age_band_puts_edges_in_the_upper_band_and_keeps_missing_apart() -> None
     assert age_band(ages, [25, 35, 50, 65]).tolist() == [
         "<25", "<25", "25-34", "25-34", "35-49", "50-64", "65+", "65+", "unknown",
     ]  # fmt: skip
+
+
+# ---------- rebuilding hit patterns from saved scores ----------
+
+
+def test_every_hit_pattern_has_its_own_ap_and_ndcg_pair() -> None:
+    from bank_recsys.evaluation.reconstruct import pattern_table
+
+    for n_best in range(1, 8):
+        _, ap, ndcg = pattern_table(n_best, k=7)
+        pairs = {(round(a, 9), round(n, 9)) for a, n in zip(ap, ndcg, strict=True)}
+        assert len(pairs) == len(ap), n_best
+
+
+def test_hit_patterns_and_smaller_cutoff_metrics_are_rebuilt_exactly() -> None:
+    from bank_recsys.evaluation.metrics import top_k
+    from bank_recsys.evaluation.reconstruct import hits_from_scores, metrics_from_hits
+
+    rng = np.random.default_rng(0)
+    actual = (rng.random((3000, 24)) < 0.12).astype(int)
+    actual[:5] = 0  # some customers add nothing
+    actual[5, :10] = 1  # one adds more than k products
+    scores = rng.random((3000, 24))
+    scores[rng.random((3000, 24)) < 0.2] = -np.inf  # held products
+    recommended = top_k(scores, 7)
+    n_actual = actual.sum(axis=1)
+
+    hits = hits_from_scores(
+        average_precision_at_k(recommended, actual, 7),
+        ndcg_at_k(recommended, actual, 7),
+        n_actual,
+        k=7,
+    )
+    true_hits = np.take_along_axis(actual, np.maximum(recommended, 0), axis=1)
+    assert np.array_equal(hits, true_hits * (recommended != EMPTY))
+    for cut in (1, 3, 7):
+        rebuilt = metrics_from_hits(hits, n_actual, cut)
+        assert rebuilt["ap"] == pytest.approx(average_precision_at_k(recommended, actual, cut))
+        assert rebuilt["ndcg"] == pytest.approx(ndcg_at_k(recommended, actual, cut))
+        assert rebuilt["hit"].tolist() == hit_at_k(recommended, actual, cut).tolist()
+
+
+def test_rebuild_refuses_scores_that_match_no_pattern() -> None:
+    from bank_recsys.evaluation.reconstruct import hits_from_scores
+
+    with pytest.raises(ValueError):
+        hits_from_scores(np.array([0.123]), np.array([0.456]), np.array([1]), k=7)

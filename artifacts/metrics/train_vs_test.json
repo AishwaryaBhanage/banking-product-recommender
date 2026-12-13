@@ -1,58 +1,71 @@
 {
   "set": "adders",
-  "k": 7,
-  "note": "train is in-sample",
+  "note": "@3 and Hit metrics were added after the freeze; descriptive, not pre-registered",
   "splits": {
     "train_last_pair": {
       "pair_starts": "2016-02",
-      "adders": 27735,
+      "source": "ranked with the frozen models (in-sample)",
       "lightgbm": {
         "map@7": 0.8941,
         "ndcg@7": 0.9198,
+        "map@3": 0.8758,
+        "ndcg@3": 0.8939,
         "hit@1": 0.8329,
         "hit@3": 0.9488
       },
       "reactivation": {
         "map@7": 0.7806,
         "ndcg@7": 0.8283,
+        "map@3": 0.7547,
+        "ndcg@3": 0.7884,
         "hit@1": 0.688,
         "hit@3": 0.8899
       },
-      "matches_saved_scores": false
+      "adders": 27735
     },
     "validation": {
       "pair_starts": "2016-03",
-      "adders": 26736,
+      "source": "rebuilt from saved per-customer AP and NDCG",
       "lightgbm": {
         "map@7": 0.8743,
         "ndcg@7": 0.904,
+        "map@3": 0.8523,
+        "ndcg@3": 0.8712,
         "hit@1": 0.809,
         "hit@3": 0.9292
       },
       "reactivation": {
         "map@7": 0.763,
         "ndcg@7": 0.8112,
+        "map@3": 0.7345,
+        "ndcg@3": 0.7653,
         "hit@1": 0.6765,
         "hit@3": 0.8578
       },
-      "matches_saved_scores": true
+      "rebuild_checked_against_direct_ranking": true,
+      "adders": 26736
     },
     "test": {
       "pair_starts": "2016-04",
-      "adders": 27875,
+      "source": "rebuilt from saved per-customer AP and NDCG",
       "lightgbm": {
         "map@7": 0.8855,
         "ndcg@7": 0.9126,
+        "map@3": 0.8655,
+        "ndcg@3": 0.884,
         "hit@1": 0.8215,
         "hit@3": 0.9409
       },
       "reactivation": {
         "map@7": 0.7698,
         "ndcg@7": 0.8205,
+        "map@3": 0.7387,
+        "ndcg@3": 0.7706,
         "hit@1": 0.6777,
         "hit@3": 0.8668
       },
-      "matches_saved_scores": true
+      "rebuild_checked_against_direct_ranking": false,
+      "adders": 27875
     }
   }
 }

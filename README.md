@@ -113,9 +113,7 @@ MAP@7 of LightGBM and the re-activation rule among test-month adders.
 
 The frozen LightGBM and the re-activation rule on adders in three months.
 "Train" is the last training pair (February to March 2016), so it is an
-in-sample number. Hit@1 is the share of adders whose top recommendation is a
-product they add; Hit@3 is the share with an added product in the top 3, which
-is what the API returns.
+in-sample number.
 
 | Metric, adders | Model | Train (in-sample) | Validation | Test |
 |---|---|---|---|---|
@@ -124,20 +122,40 @@ is what the API returns.
 | | Re-activation | 0.781 | 0.763 | 0.770 |
 | NDCG@7 | LightGBM | 0.920 | 0.904 | 0.913 |
 | | Re-activation | 0.828 | 0.811 | 0.821 |
-| Hit@1 | LightGBM | 83.3% | 80.9% | 82.2% |
+| MAP@3 * | LightGBM | 0.876 | 0.852 | 0.866 |
+| | Re-activation | 0.755 | 0.735 | 0.739 |
+| NDCG@3 * | LightGBM | 0.894 | 0.871 | 0.884 |
+| | Re-activation | 0.788 | 0.765 | 0.771 |
+| Hit@1 * | LightGBM | 83.3% | 80.9% | 82.2% |
 | | Re-activation | 68.8% | 67.7% | 67.8% |
-| Hit@3 | LightGBM | 94.9% | 92.9% | 94.1% |
+| Hit@3 * | LightGBM | 94.9% | 92.9% | 94.1% |
 | | Re-activation | 89.0% | 85.8% | 86.7% |
 
-LightGBM's train−test gap is 0.009 MAP@7 (0.894 against 0.886), so the model is
-overfitting very little; the re-activation rule, which has nothing to overfit,
-moves by a similar 0.011 between the same two months, so most of the gap is
-ordinary month-to-month variation.
+\* **Added after the freeze, descriptive only, not pre-registered.** Hit@1 is
+the share of adders with an added product ranked first; Hit@3 is the share with
+one in the top 3.
 
-Hit@1 and Hit@3 were not part of the pre-registered analysis. They were
-computed afterwards by re-ranking adders with the frozen models (checked by
-file hash); the recomputed AP@7 equals the saved per-customer AP@7 exactly for
-validation and test. No test was run on them.
+Overfitting check: LightGBM's train−test gap is 0.009 MAP@7 (0.894 against
+0.886), and the re-activation rule, which has nothing to overfit, moves by a
+similar 0.011 between the same two months, so the model overfits very little
+and most of the gap is ordinary month-to-month variation.
+
+How the starred numbers were produced: the test month was not scored again.
+Each customer's saved AP@7 and NDCG@7, with their number of adds, identify
+exactly which of the seven slots were hits, and the @3 and Hit metrics are
+computed from those hit patterns (`evaluation/reconstruct.py`, unit-tested).
+On validation the rebuilt numbers were checked against a direct re-ranking and
+are identical. The train month has no saved scores and was ranked with the
+frozen models. An earlier version of this table did re-rank the test adders
+with the frozen models to get Hit@1 and Hit@3; it gave the same two numbers.
+
+### Why @7 and @3
+
+- **@7** is the cut-off of the Kaggle competition's metric and was the
+  pre-registered one: the model choice, the hypothesis tests and the slices
+  all use it.
+- **@3** matches the API, which returns a customer's top 3 products. It was
+  added after the freeze and is reported for description only.
 
 ## Validation results (March to April 2016)
 
@@ -383,6 +401,30 @@ exactly the model that was selected on validation.
   it is the one the Kaggle competition used, but a high score here mostly means
   "predicts which lapsed product comes back", not "finds a new product to sell".
 
+- **The ranking is measured on adders only** (27,875 of 926,663 test customers,
+  3%), because a customer who adds nothing has no correct answer to rank. Every
+  customer still gets a top 3 from the API.
+- **The model ranks which product, given an add.** It does not predict whether
+  a customer adds anything, because it was trained on add rows only. Its
+  outputs are ranking scores, not probabilities of buying.
+- **The first-time-add gain is effectively LightGBM against popularity.** In
+  that slice the re-activation rule has nothing to re-activate and falls back
+  to its popularity ordering.
+- **Not comparable to the Kaggle leaderboard.** The all-customers MAP@7 here
+  (0.0266) is for May 2016; the leaderboard scores June 2016.
+- **Old data, small catalogue, offline only.** The data is from 2015 and 2016,
+  there are only 24 products, and one bank. Offline ranking quality does not
+  guarantee more products sold.
+- **The trained models are committed** so the frozen result can be reproduced;
+  their SHA-256 hashes are recorded in `artifacts/metrics/test_metrics.json`.
+
+## Next steps
+
+- **A first-stage model for "will this customer add anything?"**, followed by
+  this ranker for the customers it selects.
+- **An online A/B test.** Offline MAP does not guarantee conversion uplift;
+  only a live experiment can show that recommendations change what customers do.
+
 ## Definitions
 
 - **Recently joined (not "cold start").** The slice analysis uses the bank's own
@@ -416,6 +458,7 @@ src/bank_recsys/
   evaluation/stats.py      Paired bootstrap, Wilcoxon, Holm, effect sizes
   evaluation/slices.py     Add type and age bands for the descriptive slices
   evaluation/plots.py      Forest plot and ablation chart
+  evaluation/reconstruct.py  Hit patterns rebuilt from saved AP and NDCG (no re-scoring)
   evaluation/metrics.py    Top-k ranking, per-customer average precision and NDCG
   pipelines/               One runnable command per stage
   api/                     Filled in by a later step
