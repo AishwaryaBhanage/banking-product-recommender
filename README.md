@@ -19,7 +19,7 @@ snapshots from January 2015 to May 2016).
 | 2 | "Add" labels (not held in month t, held in month t+1) | Done, run on the full file |
 | 3 | History features and temporal train / validation / test split | Done, run on the full file |
 | 4 | Models: popularity, re-activation, collaborative filtering, LightGBM, hybrid | Done, trained on the training months |
-| 5 | MAP@7 and NDCG@7 per customer | Done on validation; test month not yet scored |
+| 5 | MAP@7 and NDCG@7 per customer | Done on validation; models frozen, test month not yet scored |
 | 6 | Hypothesis tests: paired bootstrap, Wilcoxon, Holm, slices | Not started |
 | 7 | FastAPI `GET /recommend/{customer_id}` | Not started |
 
@@ -88,6 +88,45 @@ months (8.9%), direct debit held in the last five months (7.2%), credit card
 held (6.5%), credit card held in the last five months (5.8%), tenure (4.9%),
 payroll account held (4.3%), age (4.2%). Full lists are in
 `artifacts/metrics/training_summary.json`.
+
+## Frozen models
+
+The five models were frozen before the test month was scored: popularity,
+re-activation, collaborative filtering, LightGBM and the hybrid (holdings CF).
+Their files are committed in `artifacts/models/`, and the test results record
+each file's SHA-256. The statistical analysis code and its settings (the four
+comparisons, 10,000 resamples, the seed, the age bands) were committed in the
+same commit, also before the test month was scored.
+
+**No changes after test scoring.**
+
+## Feature-group ablation (validation only, descriptive)
+
+The chosen LightGBM setting was retrained three times, each time without one
+group of features (same seed, same early stopping). This does not change the
+final model. The interval is a 95% paired bootstrap over the 26,736 validation
+adders (10,000 resamples).
+
+| Features removed | Features left | MAP@7 | NDCG@7 | Drop in MAP@7 | 95% interval |
+|---|---|---|---|---|---|
+| None (full model) | 80 | 0.8743 | 0.9040 | | |
+| History: lag-1, any-of-5-months, `history_months` (49) | 31 | 0.8241 | 0.8654 | 0.0501 | 0.0476 to 0.0526 |
+| Month-t holdings: the 24 flags | 56 | 0.8141 | 0.8582 | 0.0601 | 0.0576 to 0.0627 |
+| Demographics: age, tenure, income, segment, activity, recently joined, `income_missing` (7) | 73 | 0.8669 | 0.8961 | 0.0074 | 0.0061 to 0.0087 |
+
+![Ablation](artifacts/plots/ablation.png)
+
+How to read it:
+
+- Holdings and history each cost five to six MAP points when removed.
+  Demographics cost less than one.
+- A drop measures what the other groups cannot replace, not a group's total
+  value. Last month's holdings (lag-1) are a close stand-in for this month's,
+  so each of those two groups hides part of the other's contribution.
+- Held products are still masked when scoring the model without holdings
+  features, because the mask is part of how every model is scored.
+- `joined_recently` was counted with the demographics so that all 80 features
+  belong to exactly one group.
 
 ## Hybrid investigation (validation only)
 

@@ -62,3 +62,17 @@ experiments:
   add_cf:   # one pre-registered attempt: LightGBM + add-based CF features
     metrics_file: artifacts/metrics/add_cf_experiment.json
     model_file: artifacts/models/hybrid_add_cf.txt
+
+stats:
+  n_resamples: 10000        # paired bootstrap, customer-level; the seed is the global one
+  alpha: 0.05
+  primary_metric: ap        # per-customer AP@7 on adders; NDCG@7 is reported beside it
+  comparisons:              # pre-registered, [model A, model B], difference = A - B
+    - [lightgbm, reactivation]   # the headline
+    - [hybrid, lightgbm]         # expected: no difference
+    - [lightgbm, cf]
+    - [cf, popularity]
+  age_bands: [25, 35, 50, 65]    # <25, 25-34, 35-49, 50-64, 65+
+  results_file: artifacts/metrics/stats_results.json
+  ablation_file: artifacts/metrics/ablation_results.json
+  plots_dir: artifacts/plots

@@ -1,9 +1,14 @@
-# Data and trained models are never committed; folders are kept via .gitkeep.
+# Data is never committed; folders are kept via .gitkeep.
 # Small result files (artifacts/metrics, artifacts/reports) ARE committed as evidence.
 data/raw/*
 data/interim/*
 data/processed/*
 artifacts/models/*
+# The four files behind the five frozen models are committed (13 MB in total).
+!artifacts/models/popularity.npy
+!artifacts/models/cf_similarity.npy
+!artifacts/models/lightgbm.txt
+!artifacts/models/hybrid.txt
 !**/.gitkeep
 
 # Secrets

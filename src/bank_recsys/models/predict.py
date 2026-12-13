@@ -19,6 +19,8 @@ from bank_recsys.models.cf import cf_scores
 from bank_recsys.models.gbm import feature_matrix, gbm_scores
 
 MODEL_NAMES = ["popularity", "reactivation", "cf", "lightgbm", "hybrid"]
+# The four saved files behind the five models (re-activation reuses the popularity counts).
+MODEL_FILES = ["popularity.npy", "cf_similarity.npy", "lightgbm.txt", "hybrid.txt"]
 
 
 @dataclass

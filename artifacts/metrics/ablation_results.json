@@ -1,0 +1,72 @@
+{
+  "split": "validation",
+  "note": "descriptive; the final model is not changed by this",
+  "adders": 26736,
+  "params": {
+    "learning_rate": 0.1,
+    "lambda_l2": 10.0,
+    "min_sum_hessian_in_leaf": 5.0,
+    "num_leaves": 31,
+    "min_child_samples": 100
+  },
+  "n_resamples": 10000,
+  "seed": 42,
+  "full_model": {
+    "n_features": 80,
+    "map@7": 0.87427,
+    "ndcg@7": 0.90403
+  },
+  "ablations": {
+    "history": {
+      "dropped_features": 49,
+      "remaining_features": 31,
+      "best_iteration": 370,
+      "map@7": 0.82413,
+      "ndcg@7": 0.8654,
+      "map@7_drop": 0.05014,
+      "map@7_drop_ci95": [
+        0.04764,
+        0.05264
+      ],
+      "ndcg@7_drop": 0.03864,
+      "ndcg@7_drop_ci95": [
+        0.0367,
+        0.04058
+      ]
+    },
+    "holdings": {
+      "dropped_features": 24,
+      "remaining_features": 56,
+      "best_iteration": 205,
+      "map@7": 0.81412,
+      "ndcg@7": 0.85817,
+      "map@7_drop": 0.06014,
+      "map@7_drop_ci95": [
+        0.05758,
+        0.06272
+      ],
+      "ndcg@7_drop": 0.04586,
+      "ndcg@7_drop_ci95": [
+        0.04388,
+        0.04786
+      ]
+    },
+    "demographics": {
+      "dropped_features": 7,
+      "remaining_features": 73,
+      "best_iteration": 143,
+      "map@7": 0.86685,
+      "ndcg@7": 0.89613,
+      "map@7_drop": 0.00742,
+      "map@7_drop_ci95": [
+        0.00614,
+        0.0087
+      ],
+      "ndcg@7_drop": 0.0079,
+      "ndcg@7_drop_ci95": [
+        0.00681,
+        0.00901
+      ]
+    }
+  }
+}

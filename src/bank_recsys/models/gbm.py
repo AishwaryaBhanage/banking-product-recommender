@@ -75,8 +75,9 @@ def train_gbm(
         "verbosity": -1,
         **params,
     }
+    categorical = [name for name in ("segment",) if name in names]  # absent in some ablations
     train_set = lgb.Dataset(
-        x_train, label=y_train, feature_name=names, categorical_feature=["segment"]
+        x_train, label=y_train, feature_name=names, categorical_feature=categorical
     )
     valid_set = lgb.Dataset(x_valid, label=y_valid, reference=train_set)
     return lgb.train(

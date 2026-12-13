@@ -3,10 +3,12 @@
 Run with:  python -m bank_recsys.pipelines.evaluate                (validation)
            python -m bank_recsys.pipelines.evaluate --split test --final
 
-The test month is scored only when --final is given, so it cannot happen by accident.
+The test month is scored only when --final is given, so it cannot happen by accident,
+and only once: the run refuses to overwrite existing test results.
 """
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -15,8 +17,10 @@ import polars as pl
 from bank_recsys.config import load_config
 from bank_recsys.data.schema import PRODUCT_COLS
 from bank_recsys.evaluation.metrics import average_precision_at_k, ndcg_at_k, top_k
+from bank_recsys.evaluation.slices import add_type
+from bank_recsys.features import any_col
 from bank_recsys.labels import add_col
-from bank_recsys.models.predict import MODEL_NAMES, load_models, score_models
+from bank_recsys.models.predict import MODEL_FILES, MODEL_NAMES, load_models, score_models
 from bank_recsys.split import TEST, VALIDATION
 
 
@@ -29,6 +33,9 @@ def main() -> None:
         raise SystemExit("Refusing to score the test month without --final.")
 
     cfg = load_config()
+    metrics_file = Path(cfg["evaluation"]["metrics_dir"]) / f"{args.split}_metrics.json"
+    if args.split == TEST and metrics_file.exists():
+        raise SystemExit(f"The test month is scored once. {metrics_file} already exists.")
     k = cfg["evaluation"]["top_k"]
     window = cfg["features"]["history_window"]
     dataset = pl.scan_parquet(Path(cfg["features"]["dataset_dir"]) / "*.parquet")
@@ -36,7 +43,8 @@ def main() -> None:
     actual = frame.select([add_col(p) for p in PRODUCT_COLS]).to_numpy()
     is_adder = actual.sum(axis=1) > 0
 
-    models = load_models(Path(cfg["models"]["dir"]))
+    models_dir = Path(cfg["models"]["dir"])
+    models = load_models(models_dir)
     scores = score_models(frame, models, PRODUCT_COLS, window)
 
     results = {
@@ -44,9 +52,21 @@ def main() -> None:
         "k": k,
         "customers": int(len(actual)),
         "adders": int(is_adder.sum()),
+        "model_sha256": {
+            name: hashlib.sha256((models_dir / name).read_bytes()).hexdigest()
+            for name in MODEL_FILES
+        },
         "models": {},
     }
-    per_customer = {"customer_id": frame["customer_id"], "is_adder": is_adder}
+    # Slice columns are customer facts from month t, used only to group the results.
+    held_in_window = frame.select([any_col(p, window) for p in PRODUCT_COLS]).to_numpy()
+    per_customer = {
+        "customer_id": frame["customer_id"],
+        "is_adder": is_adder,
+        "add_type": add_type(actual, held_in_window),
+        "joined_recently": frame["joined_recently"],
+        "age": frame["age"],
+    }
     for name in MODEL_NAMES:
         recommended = top_k(scores[name], k)
         ap = average_precision_at_k(recommended, actual, k)
@@ -60,7 +80,6 @@ def main() -> None:
         per_customer[f"ap_{name}"] = ap
         per_customer[f"ndcg_{name}"] = ndcg
 
-    metrics_file = Path(cfg["evaluation"]["metrics_dir"]) / f"{args.split}_metrics.json"
     metrics_file.parent.mkdir(parents=True, exist_ok=True)
     metrics_file.write_text(json.dumps(results, indent=2))
 

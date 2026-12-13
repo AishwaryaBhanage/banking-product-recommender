@@ -9,9 +9,11 @@ description = "Next-best banking product recommender on the Santander dataset"
 requires-python = ">=3.12"
 dependencies = [
     "lightgbm",
+    "matplotlib",
     "numpy",
     "polars",
     "pyyaml",
+    "scipy",
 ]
 
 [project.optional-dependencies]
