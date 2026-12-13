@@ -72,6 +72,18 @@ the two payroll products (5,513 and 5,488), credit card (4,248) and current
 account (3,854). Twelve of the 24 products have fewer than 50 adds that month,
 and three have none.
 
+## Limitations
+
+- **Most "adds" are re-activations, not first-time purchases.** In the test pair
+  (April to May 2016), 22,717 of 35,843 adds (63%) are products the customer had
+  already held in an earlier month, and 12,933 (36%) were held as recently as
+  March. Payroll, pension payroll and direct debit switch off and on when a
+  salary or bill lands a month late: 74% of direct-debit adds and about 70% of
+  payroll adds are re-activations, against 13% for the e-account. The data starts
+  in January 2015, so 63% is a lower bound. The add definition is kept because
+  it is the one the Kaggle competition used, but a high score here mostly means
+  "predicts which lapsed product comes back", not "finds a new product to sell".
+
 ## Definitions
 
 - **Recently joined (not "cold start").** The slice analysis uses the bank's own

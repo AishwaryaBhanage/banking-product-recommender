@@ -9,7 +9,7 @@ from pathlib import Path
 import polars as pl
 
 from bank_recsys.config import load_config
-from bank_recsys.labels import build_labels, summarise_labels
+from bank_recsys.labels import build_labels, reactivation_summary, summarise_labels
 
 
 def main() -> None:
@@ -25,10 +25,18 @@ def main() -> None:
 
     build_labels(pl.scan_parquet(clean_file)).sink_parquet(labels_file)
 
-    summary = summarise_labels(pl.scan_parquet(labels_file))
+    labels = pl.scan_parquet(labels_file)
+    summary = summarise_labels(labels)
+    # Re-activations are measured on the last labelled month, which is the test month.
+    last_month_t = labels.select(pl.col("date").max()).collect().item()
+    summary["last_month_reactivations"] = reactivation_summary(
+        pl.scan_parquet(clean_file), labels, last_month_t
+    )
     summary_file.write_text(json.dumps(summary, indent=2))
     print(f"pairs: {summary['pairs']:,}  adds: {summary['adds']:,}")
     print(f"share of pairs with no add: {summary['share_pairs_with_no_add']:.4f}")
+    re = summary["last_month_reactivations"]
+    print(f"re-activation share in {re['month_t']}: {re['reactivation_share']:.4f}")
     for month in summary["per_month"]:
         print(f"{month['month_t']} -> {month['label_month']}: {month['pairs']:,} pairs")
 

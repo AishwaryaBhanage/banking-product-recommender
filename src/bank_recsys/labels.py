@@ -12,6 +12,7 @@ Rules (each one prevents a specific mistake):
 """
 
 from collections.abc import Sequence
+from datetime import date
 
 import polars as pl
 
@@ -53,6 +54,55 @@ def build_labels(clean: pl.LazyFrame, product_cols: Sequence[str] = PRODUCT_COLS
     ]
     month_t_columns = clean.collect_schema().names()
     return pairs.select(*month_t_columns, "label_month", *adds)
+
+
+def reactivation_summary(
+    clean: pl.LazyFrame,
+    labels: pl.LazyFrame,
+    month_t: date,
+    product_cols: Sequence[str] = PRODUCT_COLS,
+) -> dict:
+    """For one label month, count adds of a product the customer had held before month t.
+
+    Such an add is a re-activation (the product switched off and came back), not
+    a first-time purchase. Data starts in January 2015, so "never held before"
+    only means "not held since then": the re-activation share is a lower bound.
+    """
+    held_before = (
+        clean.filter(pl.col("date") < month_t)
+        .group_by("customer_id")
+        .agg([pl.col(p).max().alias(f"_before_{p}") for p in product_cols])
+    )
+    counts = (
+        labels.filter(pl.col("date") == month_t)
+        .join(held_before, on="customer_id", how="left")
+        .select(
+            *[pl.col(add_col(p)).sum().alias(f"adds_{p}") for p in product_cols],
+            *[
+                ((pl.col(add_col(p)) == 1) & (pl.col(f"_before_{p}") == 1)).sum().alias(f"re_{p}")
+                for p in product_cols
+            ],
+        )
+        .collect()
+        .row(0, named=True)
+    )
+    adds = sum(counts[f"adds_{p}"] for p in product_cols)
+    reactivations = sum(counts[f"re_{p}"] for p in product_cols)
+    return {
+        "month_t": str(month_t),
+        "adds": adds,
+        "reactivations": reactivations,
+        "reactivation_share": round(reactivations / adds, 4) if adds else 0.0,
+        "per_product": {
+            p: {
+                "adds": counts[f"adds_{p}"],
+                "reactivations": counts[f"re_{p}"],
+                "reactivation_share": round(counts[f"re_{p}"] / counts[f"adds_{p}"], 4),
+            }
+            for p in sorted(product_cols, key=lambda p: -counts[f"adds_{p}"])
+            if counts[f"adds_{p}"] > 0
+        },
+    }
 
 
 def summarise_labels(labels: pl.LazyFrame, product_cols: Sequence[str] = PRODUCT_COLS) -> dict:

@@ -531,5 +531,118 @@
         "ind_deme_fin_ult1": 0
       }
     }
-  ]
+  ],
+  "last_month_reactivations": {
+    "month_t": "2016-04-28",
+    "adds": 35843,
+    "reactivations": 22717,
+    "reactivation_share": 0.6338,
+    "per_product": {
+      "ind_recibo_ult1": {
+        "adds": 10163,
+        "reactivations": 7549,
+        "reactivation_share": 0.7428
+      },
+      "ind_nom_pens_ult1": {
+        "adds": 5513,
+        "reactivations": 3835,
+        "reactivation_share": 0.6956
+      },
+      "ind_nomina_ult1": {
+        "adds": 5488,
+        "reactivations": 3924,
+        "reactivation_share": 0.715
+      },
+      "ind_tjcr_fin_ult1": {
+        "adds": 4248,
+        "reactivations": 3585,
+        "reactivation_share": 0.8439
+      },
+      "ind_cco_fin_ult1": {
+        "adds": 3854,
+        "reactivations": 2194,
+        "reactivation_share": 0.5693
+      },
+      "ind_ecue_fin_ult1": {
+        "adds": 2709,
+        "reactivations": 348,
+        "reactivation_share": 0.1285
+      },
+      "ind_cno_fin_ult1": {
+        "adds": 2346,
+        "reactivations": 832,
+        "reactivation_share": 0.3546
+      },
+      "ind_ctma_fin_ult1": {
+        "adds": 512,
+        "reactivations": 26,
+        "reactivation_share": 0.0508
+      },
+      "ind_reca_fin_ult1": {
+        "adds": 279,
+        "reactivations": 1,
+        "reactivation_share": 0.0036
+      },
+      "ind_ctop_fin_ult1": {
+        "adds": 226,
+        "reactivations": 157,
+        "reactivation_share": 0.6947
+      },
+      "ind_valo_fin_ult1": {
+        "adds": 183,
+        "reactivations": 104,
+        "reactivation_share": 0.5683
+      },
+      "ind_ctpp_fin_ult1": {
+        "adds": 131,
+        "reactivations": 87,
+        "reactivation_share": 0.6641
+      },
+      "ind_fond_fin_ult1": {
+        "adds": 60,
+        "reactivations": 13,
+        "reactivation_share": 0.2167
+      },
+      "ind_dela_fin_ult1": {
+        "adds": 46,
+        "reactivations": 35,
+        "reactivation_share": 0.7609
+      },
+      "ind_ctju_fin_ult1": {
+        "adds": 40,
+        "reactivations": 15,
+        "reactivation_share": 0.375
+      },
+      "ind_plan_fin_ult1": {
+        "adds": 22,
+        "reactivations": 1,
+        "reactivation_share": 0.0455
+      },
+      "ind_pres_fin_ult1": {
+        "adds": 7,
+        "reactivations": 2,
+        "reactivation_share": 0.2857
+      },
+      "ind_viv_fin_ult1": {
+        "adds": 7,
+        "reactivations": 5,
+        "reactivation_share": 0.7143
+      },
+      "ind_cder_fin_ult1": {
+        "adds": 5,
+        "reactivations": 3,
+        "reactivation_share": 0.6
+      },
+      "ind_hip_fin_ult1": {
+        "adds": 3,
+        "reactivations": 0,
+        "reactivation_share": 0.0
+      },
+      "ind_ahor_fin_ult1": {
+        "adds": 1,
+        "reactivations": 1,
+        "reactivation_share": 1.0
+      }
+    }
+  }
 }
