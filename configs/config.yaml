@@ -57,3 +57,8 @@ evaluation:
   top_k: 7
   metrics_dir: artifacts/metrics
   per_customer_dir: data/processed/per_customer   # per-customer scores for the paired tests
+
+experiments:
+  add_cf:   # one pre-registered attempt: LightGBM + add-based CF features
+    metrics_file: artifacts/metrics/add_cf_experiment.json
+    model_file: artifacts/models/hybrid_add_cf.txt

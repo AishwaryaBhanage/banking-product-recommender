@@ -89,6 +89,49 @@ held (6.5%), credit card held in the last five months (5.8%), tenure (4.9%),
 payroll account held (4.3%), age (4.2%). Full lists are in
 `artifacts/metrics/training_summary.json`.
 
+## Hybrid investigation (validation only)
+
+The hybrid matched LightGBM, so it was checked for a bug and then given one
+pre-registered second attempt.
+
+**Bug check: no bug.** The 24 CF columns are in the hybrid's training and
+validation matrices with no nulls and no constant column, and the model uses
+them (21% of its gain, 35% of its splits). But regressing each CF column on the
+24 month-t holdings flags gives R² = 1.000 for all 24: the CF scores are the
+holdings restated. The hybrid moved gain from the holdings flags (51% in
+LightGBM, 37% in the hybrid) to the CF columns without learning anything new.
+
+**One add-based attempt.** The rule was fixed before training: a single
+attempt, the chosen LightGBM setting, no new grid, same seed and early
+stopping, and the validation number is final whatever it is.
+
+- Similarity: item-item cosine on "the same customer added both products",
+  from add events only. For a row in month t it uses label pairs that ended
+  before t (an expanding window), so each training month has its own matrix.
+- Feature per product: sum of similarity to the products the customer added in
+  the pairs starting t-5 to t-1, plus a "no recent adds" flag (25 columns).
+- A row's own label (the pair t to t+1) is never read, and validation and test
+  labels are not loaded at all. Both rules are unit-tested.
+
+| Model, validation adders | MAP@7 | NDCG@7 |
+|---|---|---|
+| LightGBM | 0.8743 | 0.9040 |
+| Hybrid (holdings CF) | 0.8743 | 0.9040 |
+| Hybrid (add-based CF) | 0.8754 | 0.9049 |
+
+The add-based hybrid is 0.0011 MAP@7 above LightGBM. It ranks better for 1,021
+customers, worse for 955 and the same for 24,760. The new columns carry 4.6% of
+the gain. 56% of validation adders have a recent add to build the feature from.
+
+Result, as agreed in advance: this is final and no further variants were tried.
+The gain is about one tenth of a MAP point on a month that was also used for
+early stopping, and no significance test has been run on it. Collaborative
+filtering adds little to nothing on this data: with 24 products, the holdings
+and history features already carry most of the signal. The experiment is in
+`pipelines/experiment_add_cf.py` and its numbers in
+`artifacts/metrics/add_cf_experiment.json`; it is kept apart from the five
+models in the main comparison.
+
 ## Data profile
 
 From `artifacts/metrics/data_profile.json`, produced by the cleaning stage:
@@ -223,6 +266,7 @@ src/bank_recsys/
   split.py                 Temporal split, boundaries read from the config
   models/baselines.py      Popularity and re-activation baselines
   models/cf.py             Item-item collaborative filtering
+  models/add_cf.py         Add-based CF features (one pre-registered experiment)
   models/gbm.py            Multiclass LightGBM: features, training, importances
   models/predict.py        Save, load and score all five models through one path
   evaluation/metrics.py    Top-k ranking, per-customer average precision and NDCG
@@ -253,6 +297,7 @@ uv pip install kaggle
 .venv/bin/python -m bank_recsys.pipelines.build_dataset
 .venv/bin/python -m bank_recsys.pipelines.train_models
 .venv/bin/python -m bank_recsys.pipelines.evaluate
+.venv/bin/python -m bank_recsys.pipelines.experiment_add_cf   # optional: add-based CF experiment
 ```
 
 `prepare_data` writes `data/interim/clean.parquet`, a 5% customer-level sample

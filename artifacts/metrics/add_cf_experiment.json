@@ -1,0 +1,86 @@
+{
+  "rule": "single pre-registered attempt; the validation result is final",
+  "split": "validation",
+  "adders": 26736,
+  "params": {
+    "learning_rate": 0.1,
+    "lambda_l2": 10.0,
+    "min_sum_hessian_in_leaf": 5.0,
+    "num_leaves": 31,
+    "min_child_samples": 100
+  },
+  "best_iteration": 92,
+  "share_of_adders_with_a_recent_add": {
+    "train": 0.5191,
+    "validation": 0.564
+  },
+  "add_cf_gain_share": 0.0455,
+  "top_10_features_by_gain": [
+    {
+      "feature": "ind_recibo_ult1",
+      "gain_share": 0.1149
+    },
+    {
+      "feature": "ind_cco_fin_ult1",
+      "gain_share": 0.1039
+    },
+    {
+      "feature": "ind_nom_pens_ult1",
+      "gain_share": 0.0917
+    },
+    {
+      "feature": "held_any_5m_ind_nom_pens_ult1",
+      "gain_share": 0.0857
+    },
+    {
+      "feature": "held_any_5m_ind_recibo_ult1",
+      "gain_share": 0.0681
+    },
+    {
+      "feature": "ind_tjcr_fin_ult1",
+      "gain_share": 0.0631
+    },
+    {
+      "feature": "held_any_5m_ind_tjcr_fin_ult1",
+      "gain_share": 0.0559
+    },
+    {
+      "feature": "tenure_months",
+      "gain_share": 0.0447
+    },
+    {
+      "feature": "age",
+      "gain_share": 0.039
+    },
+    {
+      "feature": "ind_cno_fin_ult1",
+      "gain_share": 0.0384
+    }
+  ],
+  "models": {
+    "lightgbm": {
+      "map@7_adders": 0.87427,
+      "ndcg@7_adders": 0.90403
+    },
+    "hybrid": {
+      "map@7_adders": 0.87429,
+      "ndcg@7_adders": 0.90403
+    },
+    "hybrid_add_cf": {
+      "map@7_adders": 0.87538,
+      "ndcg@7_adders": 0.90489
+    }
+  },
+  "hybrid_add_cf_vs_lightgbm": {
+    "mean_map@7_difference": 0.00111,
+    "customers_better": 1021,
+    "customers_worse": 955,
+    "customers_same": 24760
+  },
+  "hybrid_add_cf_vs_hybrid": {
+    "mean_map@7_difference": 0.00109,
+    "customers_better": 1075,
+    "customers_worse": 1031,
+    "customers_same": 24630
+  }
+}
