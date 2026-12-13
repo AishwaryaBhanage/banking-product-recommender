@@ -76,3 +76,10 @@ stats:
   results_file: artifacts/metrics/stats_results.json
   ablation_file: artifacts/metrics/ablation_results.json
   plots_dir: artifacts/plots
+
+api:
+  serving_month: "2016-05"      # latest month in the data; recommendations are for the month after
+  features_file: data/processed/serving/2016-05.parquet
+  model_file: artifacts/models/lightgbm.txt
+  frozen_hashes_file: artifacts/metrics/test_metrics.json   # holds the frozen model's SHA-256
+  top_n: 3

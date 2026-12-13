@@ -8,22 +8,25 @@ version = "0.1.0"
 description = "Next-best banking product recommender on the Santander dataset"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi",
     "lightgbm",
     "matplotlib",
     "numpy",
     "polars",
     "pyyaml",
     "scipy",
+    "uvicorn",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["httpx2", "pytest", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]   # lets test files share helpers
 
 [tool.ruff]
 line-length = 100
