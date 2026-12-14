@@ -26,7 +26,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from bank_recsys.api import db
 from bank_recsys.api.explain import contributions, top_reasons
-from bank_recsys.api.rules import apply_rules
+from bank_recsys.api.rules import NOT_BLOCKED, RULE_NAMES, blocked_by
 from bank_recsys.api.settings import Settings, load_settings
 from bank_recsys.data.schema import PRODUCT_COLS, PRODUCT_NAMES
 from bank_recsys.evaluation.metrics import EMPTY, top_k
@@ -58,6 +58,11 @@ class Recommendation(BaseModel):
     )
 
 
+class Filtered(BaseModel):
+    product: str
+    rule: str = Field(description="Name of the business rule that removed the product")
+
+
 class RecommendationResponse(BaseModel):
     log_id: int = Field(description="Id of this answer in recommendation_log; use it for feedback")
     customer_id: int
@@ -69,6 +74,9 @@ class RecommendationResponse(BaseModel):
             "Best first. Products already held, and products the customer is not "
             "eligible for, are never included."
         )
+    )
+    filtered: list[Filtered] = Field(
+        description="Products the model had in its top N that a business rule removed."
     )
 
 
@@ -151,16 +159,26 @@ class Service:
             row = connection.execute(query).mappings().first()
         return dict(row) if row is not None else None
 
-    def recommend(self, row: dict[str, Any]) -> list[Recommendation]:
+    def recommend(self, row: dict[str, Any]) -> tuple[list[Recommendation], list[Filtered]]:
+        """The top products after the business rules, and what the rules removed."""
+        top_n = self.settings.top_n
         features = row_to_features(row)
         held = np.array([[row[p] or 0 for p in PRODUCT_COLS]])
-        scores = mask_held(gbm_scores(self.booster, features), held)
+        model_scores = mask_held(gbm_scores(self.booster, features), held)
+        scores, filtered = model_scores, []
         if self.settings.rules:
             age = np.array([np.nan if row["age"] is None else row["age"]], dtype=float)
-            scores = apply_rules(scores, age, self.settings.rules)
-        picked = [int(i) for i in top_k(scores, self.settings.top_n)[0] if i != EMPTY]
+            blocked = blocked_by(age, self.settings.rules)[0]
+            scores = np.where(blocked == NOT_BLOCKED, model_scores, -np.inf)
+            # Filtered = the model had it in the top N and a rule took it out.
+            filtered = [
+                Filtered(product=PRODUCT_COLS[i], rule=RULE_NAMES[blocked[i]])
+                for i in top_k(model_scores, top_n)[0]
+                if i != EMPTY and blocked[i] != NOT_BLOCKED
+            ]
+        picked = [int(i) for i in top_k(scores, top_n)[0] if i != EMPTY]
         shap = contributions(self.booster, features) if picked else None
-        return [
+        recommendations = [
             Recommendation(
                 rank=rank,
                 product=PRODUCT_COLS[index],
@@ -176,13 +194,21 @@ class Service:
             )
             for rank, index in enumerate(picked, start=1)
         ]
+        return recommendations, filtered
 
-    def log(self, customer_id: int, recommendations: list[Recommendation], latency: float) -> int:
+    def log(
+        self,
+        customer_id: int,
+        recommendations: list[Recommendation],
+        filtered: list[Filtered],
+        latency: float,
+    ) -> int:
         statement = (
             insert(db.recommendation_log)
             .values(
                 customer_id=customer_id,
                 recommendations=[r.model_dump() for r in recommendations],
+                filtered=[f.model_dump() for f in filtered],
                 model_version=self.model_version,
                 latency_ms=latency,
             )
@@ -256,10 +282,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         row = service.customer_row(customer_id)
         if row is None:
             raise not_found(service, customer_id)
-        recommendations = service.recommend(row)
+        recommendations, filtered = service.recommend(row)
         # Time to fetch the features, score and explain; the log write itself is not included.
         latency_ms = (time.perf_counter() - started) * 1000
-        log_id = service.log(customer_id, recommendations, latency_ms)
+        log_id = service.log(customer_id, recommendations, filtered, latency_ms)
         return RecommendationResponse(
             log_id=log_id,
             customer_id=customer_id,
@@ -267,6 +293,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             recommended_for=service.recommended_for,
             model_version=service.model_version,
             recommendations=recommendations,
+            filtered=filtered,
         )
 
     @app.get("/customers/{customer_id}")

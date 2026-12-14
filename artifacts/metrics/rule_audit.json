@@ -1,38 +1,43 @@
 {
-  "features_month": "2016-05",
   "model_sha256": "21771a642c4c0d6a0de26e6f29d8919ec89c59ff9b336cbb9b12af533edd3f41",
-  "top_n": 3,
-  "customers": 931453,
-  "recommendations": 2794359,
   "rules": {
     "adult_age": 18,
+    "minors_only": [
+      "ind_ctju_fin_ult1"
+    ],
     "adults_only": [
       "ind_tjcr_fin_ult1",
       "ind_pres_fin_ult1",
       "ind_hip_fin_ult1"
-    ],
-    "minors_only": [
-      "ind_ctju_fin_ult1"
-    ],
-    "one_of": [
-      [
-        "ind_nomina_ult1",
-        "ind_nom_pens_ult1"
-      ]
     ]
   },
-  "breaks_without_rules": {
-    "minors_only_product_to_adult": 244,
-    "adults_only_product_to_minor": 0,
-    "age_restricted_product_with_no_age": 0,
-    "customers_with_two_products_of_a_one_of_group": 349272
+  "serving_month": {
+    "month": "2016-05",
+    "top_n": 3,
+    "customers": 931453,
+    "recommendations": 2794359,
+    "breaks_without_filter": {
+      "minors_only_product_for_adult": 244,
+      "adults_only_product_for_minor": 0,
+      "age_restricted_product_age_unknown": 0
+    },
+    "breaks_with_filter": {
+      "minors_only_product_for_adult": 0,
+      "adults_only_product_for_minor": 0,
+      "age_restricted_product_age_unknown": 0
+    },
+    "customers_whose_top_n_changed": 244,
+    "recommendations_with_filter": 2794359
   },
-  "breaks_with_rules": {
-    "minors_only_product_to_adult": 0,
-    "adults_only_product_to_minor": 0,
-    "age_restricted_product_with_no_age": 0,
-    "customers_with_two_products_of_a_one_of_group": 0
-  },
-  "customers_whose_top_n_changed": 349516,
-  "recommendations_with_rules": 2794359
+  "validation_adders": {
+    "adders": 26736,
+    "map@7_unfiltered": 0.87427,
+    "map@7_filtered": 0.87403,
+    "map@7_difference": -0.000237,
+    "ndcg@7_unfiltered": 0.90403,
+    "ndcg@7_filtered": 0.90379,
+    "adders_better": 2,
+    "adders_worse": 7,
+    "real_adds_of_a_blocked_product": 7
+  }
 }

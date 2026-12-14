@@ -22,6 +22,7 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import TypeEngine
@@ -59,6 +60,8 @@ recommendation_log = Table(
     Column("id", BigInteger, Identity(), primary_key=True),
     Column("customer_id", Integer, nullable=False, index=True),
     Column("recommendations", JSONB, nullable=False),  # ranked products with scores
+    # Products a business rule removed from the top N: [{"product": ..., "rule": ...}]
+    Column("filtered", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
     Column("model_version", String(64), nullable=False),
     Column("latency_ms", Float, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),

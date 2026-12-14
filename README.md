@@ -253,8 +253,9 @@ $ curl http://127.0.0.1:8000/recommend/1338190
        {"feature": "income", "text": "household income of 70,074", "contribution": 0.0484},
        {"feature": "is_active", "text": "active customer", "contribution": 0.0433}]},
     {"rank": 2, "product": "ind_nom_pens_ult1", "name": "Pension payroll", "score": 0.194869, "reasons": [...]},
-    {"rank": 3, "product": "ind_cno_fin_ult1", "name": "Payroll account", "score": 0.121599, "reasons": [...]}
-  ]
+    {"rank": 3, "product": "ind_nomina_ult1", "name": "Payroll", "score": 0.173073, "reasons": [...]}
+  ],
+  "filtered": []
 }
 ```
 
@@ -265,7 +266,8 @@ How it works:
 - **Tables** (SQLAlchemy, created by Alembic migrations in `migrations/`):
   `customer_features` (one row per customer, the 80 model features,
   `customer_id` primary key, 230 MB), `recommendation_log` (customer, ranked
-  products with scores and reasons as JSON, model version, latency, timestamp)
+  products with scores and reasons as JSON, products removed by a business
+  rule, model version, latency, timestamp)
   and `feedback` (log id, product, accepted, timestamp).
 - **Configuration** comes from environment variables: `DATABASE_URL`
   (required, never stored in a file), and optionally `MODEL_FILE`,
@@ -284,46 +286,53 @@ How it works:
 - **Unknown customer:** `404`, and nothing is logged. A customer who holds
   every product gets an empty list.
 
-### Eligibility rules
+### Business rules
 
-**The model broke eligibility rules in 349,516 of 931,453 top-3 lists (2,794,359
-recommendations) for May 2016, and a rule layer in the API now blocks all of
-them.** The frozen model is unchanged: a blocked product is removed after
-scoring and the next-best product takes its place, so every customer still gets
-three recommendations.
+**The frozen model broke an eligibility rule in 244 of its 2,794,359 top-3
+recommendations for May 2016, and a rule filter in the API now blocks all of
+them.** The model is unchanged: the filter runs after scoring and before the
+top 3 is taken, so a blocked product is replaced by the next-best one and
+every customer still gets three recommendations.
 
-| Rule | Broken without the rule layer | With it |
+| Rule | Name in the log | Broken without the filter | With it |
+|---|---|---|---|
+| 1. Junior account for a customer aged 18 or over | `minors_only_product_for_adult` | 244 | 0 |
+| 2. Credit card, loan or mortgage for a customer under 18 | `adults_only_product_for_minor` | 0 | 0 |
+| 4. Any of those four products when age is not recorded | `age_restricted_product_age_unknown` | 0 | 0 |
+
+- **Why the model breaks rule 1.** All 244 customers are aged 18 or 19, and
+  for 235 of them the junior account was the top recommendation. The model
+  copies the data, where 1,181 adults still hold a junior account.
+- **Rules 2 and 4 had no breaks**, because the model learned them from the
+  data. Nothing guaranteed them for a new customer; the filter does.
+- **Every filtered product is logged with its rule's name**, in the
+  `filtered` column of `recommendation_log` and in the response. "Filtered"
+  means the model had the product in its top 3 and a rule removed it.
+- The rules are in `configs/config.yaml` (`api.rules`) and applied in
+  `api/rules.py`. `pipelines/audit_rules.py` produces these counts
+  (`artifacts/metrics/rule_audit.json`).
+
+**The headline numbers in this README are unfiltered.** MAP, NDCG, Hit, the
+hypothesis tests and the slices all describe the model's ranking without the
+filter, and the test month was not re-scored with it. The filter's effect was
+measured on the validation month only:
+
+| Validation adders (26,736) | MAP@7 | NDCG@7 |
 |---|---|---|
-| Junior account offered to a customer aged 18 or over | 244 recommendations | 0 |
-| Credit card, loan or mortgage offered to a customer under 18 | 0 | 0 |
-| Junior account, credit card, loan or mortgage offered when age is not recorded | 0 | 0 |
-| Payroll and pension payroll both in the same top 3 | 349,272 customers (37.5%) | 0 |
+| Unfiltered (as reported) | 0.87427 | 0.90403 |
+| With the rule filter | 0.87403 | 0.90379 |
 
-Why each rule exists and why the model breaks it:
+The filter lowers validation MAP@7 by 0.0002: it is worse for 7 adders and
+better for 2. The 7 are customers aged 18 or over who really did add a junior
+account that month, which the filter now refuses to recommend. The rule is a
+business decision, not an accuracy improvement.
 
-- **Junior account for adults.** All 244 customers are aged 18 or 19, and for
-  235 of them it was the top recommendation. The model copies the data, where
-  1,181 adults still hold a junior account opened earlier. A bank would not
-  open a new one for an adult.
-- **Payroll and pension payroll together.** The two flags switch on together
-  in the data, so the model scores them alike and they took two of the three
-  slots for 37.5% of customers. The API keeps the higher-scoring one and gives
-  the freed slot to the next product.
-- **The two rules with zero breaks** were learned by the model from the data,
-  but nothing guaranteed them for a new customer. The rule layer does.
-
-The rules are in `configs/config.yaml` (`api.rules`) and applied in
-`api/rules.py`; `pipelines/audit_rules.py` produces the counts above
-(`artifacts/metrics/rule_audit.json`).
-
-One consequence to be clear about: **the offline results describe the model's
-ranking without the rule layer.** The MAP, NDCG and Hit numbers in this README
-were measured on the unfiltered ranking, and the rule layer changes the served
-top 3 for 37.5% of customers. In the historical data a customer who adds
-payroll usually adds pension payroll in the same month, so by the offline
-metric the filtered list would score lower. The rule is a product decision
-(do not spend two of three slots on one event), not an accuracy improvement,
-and its effect on customers could only be measured online.
+**Rule 3 (payroll and pension payroll in the same top 3) is not filtered.**
+It happens for 349,272 customers (37.5%), but it reflects real behaviour: in
+the training months 98.6% of customers who add payroll add pension payroll in
+the same month, and 89.7% the other way round. Removing one of the pair would
+free a slot but would lower the offline metric. It is left as an open product
+decision.
 
 ### Latency
 
@@ -618,7 +627,7 @@ src/bank_recsys/
   api/app.py               FastAPI service: recommend, customers, feedback, stats, health
   api/db.py                Postgres tables (SQLAlchemy)
   api/explain.py           SHAP reasons in plain words
-  api/rules.py             Eligibility rules applied after scoring
+  api/rules.py             Business-rule filter applied after scoring
   api/settings.py          Settings from environment variables
 migrations/                Alembic migrations
 docker-compose.yml         Postgres 16 and the API, for a local demo

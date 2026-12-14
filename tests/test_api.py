@@ -20,6 +20,7 @@ from sqlalchemy.engine import make_url
 
 from bank_recsys.api import db
 from bank_recsys.api.app import create_app
+from bank_recsys.api.rules import ADULTS_ONLY_FOR_MINOR, AGE_UNKNOWN, MINORS_ONLY_FOR_ADULT
 from bank_recsys.api.settings import Settings
 from bank_recsys.data.schema import PRODUCT_COLS, PRODUCT_NAMES
 from bank_recsys.models.gbm import add_rows, feature_matrix, feature_names, train_gbm
@@ -36,14 +37,8 @@ JUNIOR, CARD, LOAN, MORTGAGE = (
     "ind_pres_fin_ult1",
     "ind_hip_fin_ult1",
 )
-PAYROLL, PENSION_PAYROLL = "ind_nomina_ult1", "ind_nom_pens_ult1"
 MINOR, NO_AGE = 1010, 1011
-RULES = {
-    "adult_age": 18,
-    "adults_only": [CARD, LOAN, MORTGAGE],
-    "minors_only": [JUNIOR],
-    "one_of": [[PAYROLL, PENSION_PAYROLL]],
-}
+RULES = {"adult_age": 18, "minors_only": [JUNIOR], "adults_only": [CARD, LOAN, MORTGAGE]}
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +86,7 @@ def customers() -> pl.DataFrame:
                 .otherwise(0)
                 .cast(pl.Int8)
                 .alias(p)
-                for p in (JUNIOR, CARD, LOAN, MORTGAGE, PAYROLL, PENSION_PAYROLL)
+                for p in (JUNIOR, CARD, LOAN, MORTGAGE)
             ],
         )
         .select("customer_id", *feature_names())
@@ -225,39 +220,62 @@ def test_response_is_deterministic_for_the_same_customer(client) -> None:
         assert again["recommendations"] == first["recommendations"]
 
 
-def test_eligibility_rules_hold_for_every_customer(settings, customers) -> None:
+def test_business_rules_hold_for_every_customer_and_filtered_products_are_logged(
+    settings, customers
+) -> None:
     from dataclasses import replace
 
-    def all_top(app_settings: Settings, top_n: int) -> dict[int, list[str]]:
+    def answers(app_settings: Settings, top_n: int) -> dict[int, dict]:
         with TestClient(create_app(replace(app_settings, top_n=top_n))) as c:
-            return {
-                row["customer_id"]: [
-                    r["product"]
-                    for r in c.get(f"/recommend/{row['customer_id']}").json()["recommendations"]
-                ]
-                for row in customers.iter_rows(named=True)
-            }
+            return {i: c.get(f"/recommend/{i}").json() for i in customers["customer_id"]}
+
+    def products(answer: dict) -> list[str]:
+        return [r["product"] for r in answer["recommendations"]]
 
     ages = dict(zip(customers["customer_id"], customers["age"], strict=True))
     # Ask for every eligible product, so a rule cannot pass just because a product ranked low.
-    with_rules = all_top(settings, top_n=24)
-    without_rules = all_top(replace(settings, rules={}), top_n=24)
-    broken_without_rules = 0
-    for customer_id, products in with_rules.items():
+    with_rules = answers(settings, top_n=24)
+    without_rules = answers(replace(settings, rules={}), top_n=24)
+    rules_seen = set()
+    for customer_id, answer in with_rules.items():
         if customer_id == HOLDS_EVERYTHING:
             continue
-        age = ages[customer_id]
-        if age is None or age >= 18:
-            assert JUNIOR not in products, customer_id
-        if age is None or age < 18:
-            assert not {CARD, LOAN, MORTGAGE} & set(products), customer_id
-        assert len({PAYROLL, PENSION_PAYROLL} & set(products)) == 1, customer_id
+        age, offered = ages[customer_id], products(answer)
+        expected = {}
+        if age is None:
+            expected = dict.fromkeys([JUNIOR, CARD, LOAN, MORTGAGE], AGE_UNKNOWN)
+        elif age >= 18:
+            expected = {JUNIOR: MINORS_ONLY_FOR_ADULT}
+        else:
+            expected = dict.fromkeys([CARD, LOAN, MORTGAGE], ADULTS_ONLY_FOR_MINOR)
+        assert not set(expected) & set(offered), customer_id
+        # Nobody holds these products, so each is removed, and named with its rule.
+        assert {f["product"]: f["rule"] for f in answer["filtered"]} == expected
         # The rules only remove products; the order of the rest is unchanged.
-        unfiltered = without_rules[customer_id]
-        assert products == [p for p in unfiltered if p in products]
-        broken_without_rules += len(unfiltered) - len(products)
-    assert broken_without_rules > 0  # the unfiltered model does break the rules here
-    assert with_rules[MINOR] and with_rules[NO_AGE]
+        unfiltered = products(without_rules[customer_id])
+        assert offered == [p for p in unfiltered if p not in expected]
+        assert without_rules[customer_id]["filtered"] == []
+        rules_seen |= set(expected.values())
+    assert rules_seen == {MINORS_ONLY_FOR_ADULT, ADULTS_ONLY_FOR_MINOR, AGE_UNKNOWN}
+
+    # The filtered products are stored in the log row with the rule's name.
+    engine = db.make_engine(settings.database_url)
+    with engine.connect() as connection:
+        stored = connection.execute(
+            select(db.recommendation_log.c.filtered).where(
+                db.recommendation_log.c.id == with_rules[MINOR]["log_id"]
+            )
+        ).scalar_one()
+    assert stored == with_rules[MINOR]["filtered"] != []
+
+
+def test_top_three_is_refilled_after_a_product_is_filtered(client) -> None:
+    for customer_id in (MINOR, NO_AGE, 1000):
+        body = client.get(f"/recommend/{customer_id}").json()
+        assert len(body["recommendations"]) == 3
+        assert not {f["product"] for f in body["filtered"]} & {
+            r["product"] for r in body["recommendations"]
+        }
 
 
 # ---------- /customers ----------
