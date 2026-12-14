@@ -26,7 +26,7 @@ export default function IntervalBars({
             ? `95% interval ${row.low.toFixed(digits)} to ${row.high.toFixed(digits)}`
             : "";
         return (
-          <div className="bars-row" role="row" key={`${row.label}-${i}`}>
+          <div className={`bars-row${row.label ? "" : " grouped"}`} role="row" key={`${row.label}-${i}`}>
             <div className="bars-label" role="rowheader">
               {row.label}
               {row.sublabel && <span className="muted"> {row.sublabel}</span>}

@@ -300,9 +300,13 @@ http://localhost:5173; the API allows browser calls from that origin only.
 
 | Page | What it shows | Screenshot |
 |---|---|---|
-| Recommend | Customer lookup or a random customer, current holdings, the top 3 with a relative score, reasons, collapsible internal model factors, demo feedback, and a note when a rule hid a product | [recommend.png](docs/recommend.png) |
-| Model report | Test MAP@7 per model with intervals, first-time adds against re-activations, and the ablation, read from the saved result files by `GET /report` | [report.png](docs/report.png) |
+| Recommend | Customer lookup, a random customer or an example; a profile panel (age band, tenure, holdings, model version, log ID) beside the top 3, each with a relative score, reasons, collapsible internal model factors and demo feedback; a note when a rule hid a product | [recommend.png](docs/recommend.png) |
+| Model report | Headline tiles, test MAP@7 per model with intervals, first-time adds against re-activations, the four pre-registered paired comparisons as a table, and the ablation, read from the saved result files by `GET /report` | [report.png](docs/report.png) |
 | Activity | `/stats` as tiles and the 20 latest log rows, including the rule behind any hidden product | [activity.png](docs/activity.png) |
+
+The header shows whether the API and database are reachable (it polls
+`GET /health`), and the footer shows the model version being served. The layout
+works in light and dark mode and collapses to one column on narrow screens.
 
 - **The score bar is relative, never a percentage.** It shows each product's
   score against the customer's top product (top = 1.00). The model's scores
@@ -311,7 +315,7 @@ http://localhost:5173; the API allows browser calls from that origin only.
   features only, the kind of thing that could be said to a customer.
   `internal_factors` holds the demographic features (age, tenure, income,
   segment, activity) for staff, and never contains an income amount.
-- **Feedback is demo feedback.** Thumbs up or down is stored in the `feedback`
+- **Feedback is demo feedback.** Accept or Dismiss is stored in the `feedback`
   table. Nothing is retrained from it.
 - **Per-model intervals on the report page** were computed after the freeze
   from the saved per-customer test scores, with no re-scoring. They are

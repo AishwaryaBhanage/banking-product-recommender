@@ -34,6 +34,12 @@ export interface Customer {
   tenure_months: number | null;
   holdings: { product: string; name: string }[];
 }
+export interface Health {
+  status: string;
+  model_version: string;
+  features_month: string;
+  database: string;
+}
 export interface Stats {
   requests: number;
   latency_ms_p50: number | null;
@@ -98,6 +104,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  health: () => request<Health>("/health"),
   recommend: (id: number) => request<RecommendationResponse>(`/recommend/${id}`),
   customer: (id: number) => request<Customer>(`/customers/${id}`),
   randomCustomer: () => request<{ customer_id: number }>("/customers/random"),
