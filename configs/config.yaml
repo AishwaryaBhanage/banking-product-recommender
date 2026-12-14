@@ -93,3 +93,11 @@ api:
     minors_only: [ind_ctju_fin_ult1]                                        # junior account
     adults_only: [ind_tjcr_fin_ult1, ind_pres_fin_ult1, ind_hip_fin_ult1]   # credit card, loan, mortgage
   rule_audit_file: artifacts/metrics/rule_audit.json
+
+load_test:   # pipelines/load_test.py; the API must be running
+  base_url: http://localhost:8000
+  concurrency: [1, 10, 50]      # virtual users sending requests at the same time
+  requests_per_level: 2000
+  warmup_requests: 100          # sent first and not measured
+  n_customers: 1000             # distinct customers, sampled with the global seed
+  results_file: artifacts/metrics/load_test.json

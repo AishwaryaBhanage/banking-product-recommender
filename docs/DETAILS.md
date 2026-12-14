@@ -419,6 +419,42 @@ is the SHAP explanation, which is a new feature and not a database cost.
 `latency_ms` in the log and in `/stats` covers fetch, score and reasons, not
 the log write.
 
+### Load test
+
+The latency table above is one request at a time. The load test sends many at
+once: each level runs a fixed number of virtual users, and each user sends a
+request, waits for the answer, then sends the next. 2,000 requests per level
+over 1,000 customers (sampled with the global seed), after 100 warm-up
+requests. Latency is measured on the client, so it includes HTTP and the log
+write. One uvicorn worker in Docker, client on the same 10-core laptop.
+
+| Users at once | Requests per second | p50 | p95 | p99 | Errors |
+|---|---|---|---|---|---|
+| 1 | 57 | 15.9 ms | 23.8 ms | 39.4 ms | 0 |
+| 10 | 199 | 45.6 ms | 68.5 ms | 93.0 ms | 0 |
+| 50 | 208 | 215.4 ms | 374.2 ms | 789.8 ms | 0 |
+
+- **The service tops out at about 200 requests per second.** Going from 10 to
+  50 users adds almost no throughput (199 to 208); the extra users only wait
+  longer, so p50 rises about five times, in line with the five times more users.
+- **Nothing failed.** All 6,000 measured requests returned 200.
+- **Where the limit is was not measured.** A likely cause is the single Python
+  process (SHAP is most of each request), which more uvicorn workers would
+  relieve, but that is a guess until it is profiled.
+- **Limits of the test.** One run on a laptop that was also running the client,
+  Postgres and the frontend, so the numbers are indicative. In a closed loop a
+  slow answer also delays that user's next request, which makes the tail look
+  better than it would under a fixed arrival rate.
+
+Results are saved in `artifacts/metrics/load_test.json`. The settings are under
+`load_test` in the config. Every request writes a real row to
+`recommendation_log`; the rows from this run were deleted afterwards so the
+Activity page still shows the demo's own requests.
+
+```
+.venv/bin/python -m bank_recsys.pipelines.load_test      # the API must be running
+```
+
 ### Tests
 
 The API tests run against a real Postgres with a tiny model and 50 customers.
@@ -725,6 +761,7 @@ uv pip install kaggle
 .venv/bin/python -m bank_recsys.pipelines.report_splits             # read-only train / validation / test table
 .venv/bin/python -m bank_recsys.pipelines.build_serving             # May 2016 feature table for the API
 docker compose up -d --build                                        # Postgres + API (see "API and database")
+.venv/bin/python -m bank_recsys.pipelines.load_test                 # optional: load test of the running API
 .venv/bin/python -m bank_recsys.pipelines.experiment_add_cf   # optional: add-based CF experiment
 ```
 

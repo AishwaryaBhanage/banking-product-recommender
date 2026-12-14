@@ -65,7 +65,9 @@ are not probabilities of buying.
 - **Serving.** FastAPI reads features from Postgres, scores with the frozen
   LightGBM model (checked by SHA-256 at startup), explains each recommendation
   with SHAP, applies configurable eligibility rules, and logs every request.
-  Median latency is about 14 ms.
+  Median latency is about 14 ms for one request at a time. In a load test
+  with one uvicorn worker it answers about 200 requests per second with no
+  errors; p95 is 24 ms with 1 user, 69 ms with 10 and 374 ms with 50.
 - **Frontend.** React, Vite and TypeScript, three pages, shown above.
 
 ## Run the demo
@@ -81,7 +83,7 @@ docker compose run --rm api python -m bank_recsys.pipelines.load_features_db   #
 open http://localhost:5173
 ```
 
-Tests: `.venv/bin/pytest` (104 tests; the API tests need a test database, see
+Tests: `.venv/bin/pytest` (108 tests; the API tests need a test database, see
 the details) and `npm test` in `frontend/` (9 tests).
 GitHub Actions runs both, plus ruff and the frontend build, on every push.
 

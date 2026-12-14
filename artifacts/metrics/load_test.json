@@ -1,0 +1,37 @@
+{
+  "endpoint": "GET /recommend/{customer_id}",
+  "distinct_customers": 1000,
+  "warmup_requests": 100,
+  "levels": [
+    {
+      "concurrency": 1,
+      "requests": 2000,
+      "errors": 0,
+      "seconds": 35.09,
+      "requests_per_second": 57.0,
+      "latency_ms_p50": 15.9,
+      "latency_ms_p95": 23.8,
+      "latency_ms_p99": 39.4
+    },
+    {
+      "concurrency": 10,
+      "requests": 2000,
+      "errors": 0,
+      "seconds": 10.06,
+      "requests_per_second": 198.7,
+      "latency_ms_p50": 45.6,
+      "latency_ms_p95": 68.5,
+      "latency_ms_p99": 93.0
+    },
+    {
+      "concurrency": 50,
+      "requests": 2000,
+      "errors": 0,
+      "seconds": 9.6,
+      "requests_per_second": 208.4,
+      "latency_ms_p50": 215.4,
+      "latency_ms_p95": 374.2,
+      "latency_ms_p99": 789.8
+    }
+  ]
+}
