@@ -30,6 +30,7 @@ dist/
 
 # Frontend
 node_modules/
+frontend/dist/
 
 # OS / editor
 .DS_Store

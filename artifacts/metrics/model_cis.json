@@ -1,0 +1,45 @@
+{
+  "split": "test",
+  "set": "adders",
+  "adders": 27875,
+  "note": "descriptive; added after the freeze; computed from saved per-customer scores",
+  "n_resamples": 10000,
+  "seed": 42,
+  "models": {
+    "popularity": {
+      "map@7": 0.63712,
+      "ci95": [
+        0.63308,
+        0.64116
+      ]
+    },
+    "reactivation": {
+      "map@7": 0.7698,
+      "ci95": [
+        0.76586,
+        0.77365
+      ]
+    },
+    "cf": {
+      "map@7": 0.58129,
+      "ci95": [
+        0.5769,
+        0.58559
+      ]
+    },
+    "lightgbm": {
+      "map@7": 0.88548,
+      "ci95": [
+        0.88261,
+        0.88837
+      ]
+    },
+    "hybrid": {
+      "map@7": 0.88556,
+      "ci95": [
+        0.88264,
+        0.88845
+      ]
+    }
+  }
+}

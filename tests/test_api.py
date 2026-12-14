@@ -20,6 +20,7 @@ from sqlalchemy.engine import make_url
 
 from bank_recsys.api import db
 from bank_recsys.api.app import create_app
+from bank_recsys.api.explain import INTERNAL_FEATURES
 from bank_recsys.api.rules import ADULTS_ONLY_FOR_MINOR, AGE_UNKNOWN, MINORS_ONLY_FOR_ADULT
 from bank_recsys.api.settings import Settings
 from bank_recsys.data.schema import PRODUCT_COLS, PRODUCT_NAMES
@@ -126,6 +127,14 @@ def settings(tmp_path_factory, database_url, customers) -> Settings:
         n_reasons=3,
         age_bands=(25, 35, 50, 65),
         rules=RULES,
+        frontend_origin="http://localhost:5173",
+        test_month="2016-04",
+        report_files={
+            "test_metrics": ROOT / "artifacts/metrics/test_metrics.json",
+            "stats": ROOT / "artifacts/metrics/stats_results.json",
+            "ablation": ROOT / "artifacts/metrics/ablation_results.json",
+            "model_cis": ROOT / "artifacts/metrics/model_cis.json",
+        },
     )
 
 
@@ -158,13 +167,31 @@ def test_recommend_returns_three_ranked_products_with_reasons_and_a_log_id(clien
     assert scores == sorted(scores, reverse=True)
     for r in recommendations:
         assert r["name"] == PRODUCT_NAMES[r["product"]]
-        assert len(r["reasons"]) <= 3
-        contributions = [reason["contribution"] for reason in r["reasons"]]
-        assert contributions == sorted(contributions, reverse=True)
-        assert all(
-            c > 0 and reason["text"] for c, reason in zip(contributions, r["reasons"], strict=True)
-        )
-        assert all(reason["feature"] != r["product"] for reason in r["reasons"])
+        assert "reasons" not in r
+        for group in ("customer_reasons", "internal_factors"):
+            assert len(r[group]) <= 3
+            contributions = [reason["contribution"] for reason in r[group]]
+            assert contributions == sorted(contributions, reverse=True)
+            assert all(c > 0 for c in contributions)
+            assert all(reason["text"] for reason in r[group])
+        # Customer reasons are holdings and history only; internal factors are demographics only.
+        assert not {reason["feature"] for reason in r["customer_reasons"]} & INTERNAL_FEATURES
+        assert {reason["feature"] for reason in r["internal_factors"]} <= INTERNAL_FEATURES
+        assert all(reason["feature"] != r["product"] for reason in r["customer_reasons"])
+
+
+def test_no_raw_income_value_appears_in_a_response(client, customers) -> None:
+    income_reasons = 0
+    for row in customers.iter_rows(named=True):
+        response = client.get(f"/recommend/{row['customer_id']}")
+        if row["income"] is not None and row["income"] == row["income"]:  # skip missing / NaN
+            assert f"{row['income']:,.0f}" not in response.text
+        for r in response.json()["recommendations"]:
+            for reason in r["customer_reasons"] + r["internal_factors"]:
+                if reason["feature"] == "income":
+                    income_reasons += 1
+                    assert not any(char.isdigit() for char in reason["text"])
+    assert income_reasons > 0  # income does show up as a factor, just never as a number
 
 
 def test_a_held_product_is_never_recommended(client, customers) -> None:
@@ -333,6 +360,68 @@ def test_stats_count_requests_latency_and_feedback(client) -> None:
     assert after["feedback_accepted"] == before["feedback_accepted"] + 1
     assert after["feedback_rejected"] == before["feedback_rejected"] + 1
     assert 0 < after["latency_ms_p50"] <= after["latency_ms_p95"]
+
+
+# ---------- /customers/random, /logs, /report, CORS ----------
+
+
+def test_random_customer_is_always_an_existing_customer(client) -> None:
+    seen = set()
+    for _ in range(30):
+        customer_id = client.get("/customers/random").json()["customer_id"]
+        assert FIRST_ID <= customer_id <= LAST_ID
+        assert client.get(f"/customers/{customer_id}").status_code == 200
+        seen.add(customer_id)
+    assert len(seen) > 1
+
+
+def test_logs_return_the_latest_rows_newest_first_with_filtered_rules(client) -> None:
+    answers = [client.get(f"/recommend/{i}").json() for i in (1000, MINOR, 1002)]
+    rows = client.get("/logs", params={"limit": 3}).json()
+    assert [row["id"] for row in rows] == [a["log_id"] for a in reversed(answers)]
+    for row, answer in zip(rows, reversed(answers), strict=True):
+        assert row["customer_id"] == answer["customer_id"]
+        assert row["products"] == [r["name"] for r in answer["recommendations"]]
+        assert row["filtered"] == answer["filtered"]
+        assert row["latency_ms"] > 0 and row["created_at"]
+    assert len(client.get("/logs").json()) <= 20
+    assert client.get("/logs", params={"limit": 0}).status_code == 422
+
+
+def test_report_serves_the_saved_results_unchanged(client) -> None:
+    body = client.get("/report").json()
+    saved = json.loads((ROOT / "artifacts/metrics/test_metrics.json").read_text())
+    stats = json.loads((ROOT / "artifacts/metrics/stats_results.json").read_text())
+    assert (body["k"], body["adders"], body["customers"]) == (
+        7,
+        saved["adders"],
+        saved["customers"],
+    )
+    assert [m["model"] for m in body["models"]] == list(saved["models"])
+    for m in body["models"]:
+        assert round(m["map_adders"], 4) == saved["models"][m["model"]]["map@7_adders"]
+        assert m["ci95"][0] < m["map_adders"] < m["ci95"][1]
+    assert [c["mean_difference"] for c in body["comparisons"]] == [
+        c["mean_difference"] for c in stats["comparisons"]
+    ]
+    assert {s["group"] for s in body["add_type_slice"]} == {"reactivation", "first_time", "mixed"}
+    assert {a["group"] for a in body["ablation"]} == {"history", "holdings", "demographics"}
+    assert body["ablation_split"] == "validation"
+
+
+def test_report_is_503_when_the_saved_files_are_missing(settings, tmp_path) -> None:
+    from dataclasses import replace
+
+    missing = replace(settings, report_files={"test_metrics": tmp_path / "none.json"})
+    with TestClient(create_app(missing)) as c:
+        assert c.get("/report").status_code == 503
+
+
+def test_cors_allows_only_the_frontend_origin(client) -> None:
+    allowed = client.get("/health", headers={"Origin": "http://localhost:5173"})
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+    other = client.get("/health", headers={"Origin": "http://evil.example"})
+    assert "access-control-allow-origin" not in other.headers
 
 
 # ---------- /health and startup ----------

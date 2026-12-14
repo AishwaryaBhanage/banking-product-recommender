@@ -12,9 +12,13 @@ from collections.abc import Sequence
 import lightgbm as lgb
 import numpy as np
 
-from bank_recsys.data.schema import PRODUCT_COLS, PRODUCT_NAMES
+from bank_recsys.data.schema import FEATURE_COLS, PRODUCT_COLS, PRODUCT_NAMES
 from bank_recsys.features import any_col, lag1_col
 from bank_recsys.models.gbm import SEGMENT_CODES
+
+# Demographic features are shown to staff only, never as a reason given to a customer.
+INTERNAL_FEATURES = frozenset([*FEATURE_COLS, "income_missing"])
+CUSTOMER, INTERNAL = "customer", "internal"
 
 SEGMENT_WORDS = {0: "top segment", 1: "individuals segment", 2: "university segment"}
 assert set(SEGMENT_WORDS) == set(SEGMENT_CODES.values())
@@ -64,7 +68,8 @@ def describe(feature: str, value: float, window: int = 5) -> str:
     if feature == "tenure_months":
         return "tenure not recorded" if missing else f"customer for {value:.0f} months"
     if feature == "income":
-        return "income not recorded" if missing else f"household income of {value:,.0f}"
+        # The amount is never put into words: raw income values are not exposed.
+        return "income not recorded" if missing else "household income"
     if feature == "segment":
         return "segment not recorded" if missing else SEGMENT_WORDS[int(value)]
     if feature == "history_months":
@@ -78,10 +83,15 @@ def top_reasons(
     names: Sequence[str],
     values: np.ndarray,
     product: str,
+    group: str,
     n: int = 3,
     window: int = 5,
 ) -> list[dict[str, str | float]]:
-    """The n features that raised this product's score the most, best first.
+    """The n features of one group that raised this product's score the most, best first.
+
+    group: CUSTOMER keeps holdings and history features (what could be told to
+    the customer); INTERNAL keeps demographics (age, tenure, income, segment,
+    activity), for staff only.
 
     contribution: (features,) SHAP values for this product (baseline column removed).
     The product's own "does not hold it" flag is skipped: every recommended
@@ -92,7 +102,7 @@ def top_reasons(
     for index in np.argsort(-contribution, kind="stable"):
         if contribution[index] <= 0 or len(reasons) == n:
             break
-        if names[index] == product:
+        if names[index] == product or (names[index] in INTERNAL_FEATURES) != (group == INTERNAL):
             continue
         reasons.append(
             {

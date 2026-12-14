@@ -1,4 +1,7 @@
-# Local demo: Postgres 16 and the API. Not a production setup.
+# Local demo: Postgres 16, the API and the React frontend. Not a production setup.
+#
+#   Frontend  http://localhost:5173
+#   API       http://localhost:8000
 #
 #   docker compose up -d --build
 #   docker compose run --rm api python -m bank_recsys.pipelines.load_features_db
@@ -26,6 +29,7 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://recsys:${POSTGRES_PASSWORD:-recsys_local}@db:5432/recsys
+      FRONTEND_ORIGIN: http://localhost:5173   # the only origin CORS allows
     depends_on:
       db:
         condition: service_healthy
@@ -34,6 +38,16 @@ services:
     volumes:
       # The May 2016 feature table, read only by the load script.
       - ./data/processed/serving:/app/data/processed/serving:ro
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
 
 volumes:
   pgdata:

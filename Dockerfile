@@ -12,9 +12,9 @@ RUN pip install --no-cache-dir .
 COPY configs ./configs
 COPY alembic.ini ./
 COPY migrations ./migrations
-# The frozen model and the file that records its SHA-256.
+# The frozen model, the file that records its SHA-256, and the saved results for /report.
 COPY artifacts/models/lightgbm.txt ./artifacts/models/lightgbm.txt
-COPY artifacts/metrics/test_metrics.json ./artifacts/metrics/test_metrics.json
+COPY artifacts/metrics ./artifacts/metrics
 
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn bank_recsys.api.app:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn --factory bank_recsys.api.app:create_app --host 0.0.0.0 --port 8000"]

@@ -6,7 +6,7 @@ import pytest
 
 from bank_recsys.api import db
 from bank_recsys.api.app import row_to_features
-from bank_recsys.api.explain import contributions, describe, top_reasons
+from bank_recsys.api.explain import CUSTOMER, INTERNAL, contributions, describe, top_reasons
 from bank_recsys.data.schema import PRODUCT_COLS
 from bank_recsys.models.gbm import add_rows, feature_matrix, feature_names, train_gbm
 from test_models import N_PRODUCTS, WINDOW, arrays, make_dataset
@@ -25,7 +25,7 @@ def test_describe_puts_each_feature_in_plain_words() -> None:
     assert describe("age", 34.0) == "age 34"
     assert describe("age", nan) == "age not recorded"
     assert describe("tenure_months", 52.0) == "customer for 52 months"
-    assert describe("income", 85000.4) == "household income of 85,000"
+    assert describe("income", 85000.4) == "household income"  # the amount is never shown
     assert describe("income", nan) == "income not recorded"
     assert describe("segment", 2.0) == "university segment"
     assert describe("is_active", 0.0) == "inactive customer"
@@ -40,16 +40,31 @@ def test_every_model_feature_can_be_described() -> None:
             assert isinstance(describe(name, value), str)
 
 
+def test_top_reasons_are_split_into_customer_and_internal_groups() -> None:
+    names = ["age", "ind_recibo_ult1", CARD, f"held_any_5m_{CARD}", "tenure_months", "income"]
+    contribution = np.array([0.2, 0.3, 5.0, 0.7, 0.4, 0.9])
+    values = np.array([40.0, 1.0, 0.0, 1.0, 12.0, 85000.0])
+
+    customer = top_reasons(contribution, names, values, product=CARD, group=CUSTOMER)
+    # Holdings and history only. The product's own flag (5.0) is skipped.
+    assert [r["feature"] for r in customer] == [f"held_any_5m_{CARD}", "ind_recibo_ult1"]
+    assert customer[0]["text"] == "held credit card in the last 5 months"
+
+    internal = top_reasons(contribution, names, values, product=CARD, group=INTERNAL)
+    assert [r["feature"] for r in internal] == ["income", "tenure_months", "age"]
+    assert [r["contribution"] for r in internal] == [0.9, 0.4, 0.2]
+    assert internal[0]["text"] == "household income"
+    assert not any(char.isdigit() for char in internal[0]["text"])
+
+
 def test_top_reasons_keep_only_the_largest_positive_contributions() -> None:
-    names = ["age", "ind_recibo_ult1", CARD, f"held_any_5m_{CARD}", "tenure_months"]
-    contribution = np.array([0.2, -0.9, 5.0, 0.7, 0.4])
-    values = np.array([40.0, 1.0, 0.0, 1.0, 12.0])
-    reasons = top_reasons(contribution, names, values, product=CARD, n=3)
-    # The product's own flag (5.0) is skipped; the negative one is never a reason.
-    assert [r["feature"] for r in reasons] == [f"held_any_5m_{CARD}", "tenure_months", "age"]
-    assert reasons[0]["text"] == "held credit card in the last 5 months"
-    assert [r["contribution"] for r in reasons] == [0.7, 0.4, 0.2]
-    assert top_reasons(-np.abs(contribution), names, values, product=CARD) == []
+    names = [f"held_lag1_{CARD}", "ind_recibo_ult1", f"held_any_5m_{CARD}", "history_months"]
+    contribution = np.array([0.2, -0.9, 0.7, 0.4])
+    values = np.array([1.0, 1.0, 1.0, 5.0])
+    reasons = top_reasons(contribution, names, values, product=CARD, group=CUSTOMER, n=2)
+    assert [r["feature"] for r in reasons] == [f"held_any_5m_{CARD}", "history_months"]
+    assert top_reasons(-np.abs(contribution), names, values, product=CARD, group=CUSTOMER) == []
+    assert top_reasons(contribution, names, values, product=CARD, group=INTERNAL) == []
 
 
 def test_contributions_add_up_to_the_models_raw_score() -> None:

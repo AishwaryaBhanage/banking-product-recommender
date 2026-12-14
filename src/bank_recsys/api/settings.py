@@ -24,6 +24,9 @@ class Settings:
     n_reasons: int
     age_bands: tuple[int, ...]
     rules: dict[str, Any] = field(default_factory=dict)  # empty = no rules
+    frontend_origin: str = "http://localhost:5173"
+    test_month: str = ""  # label for the report page
+    report_files: dict[str, Path] = field(default_factory=dict)  # saved metrics for /report
 
 
 def load_settings(cfg: dict[str, Any] | None = None) -> Settings:
@@ -45,4 +48,12 @@ def load_settings(cfg: dict[str, Any] | None = None) -> Settings:
         n_reasons=int(api["n_reasons"]),
         age_bands=tuple(cfg["stats"]["age_bands"]),
         rules=api.get("rules", {}),
+        frontend_origin=os.environ.get("FRONTEND_ORIGIN", api["frontend_origin"]),
+        test_month=cfg["split"]["test"],
+        report_files={
+            "test_metrics": Path(cfg["evaluation"]["metrics_dir"]) / "test_metrics.json",
+            "stats": Path(cfg["stats"]["results_file"]),
+            "ablation": Path(cfg["stats"]["ablation_file"]),
+            "model_cis": Path(cfg["stats"]["model_cis_file"]),
+        },
     )

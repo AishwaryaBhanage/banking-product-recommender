@@ -1,6 +1,6 @@
 """FastAPI service: top products for one customer from the frozen LightGBM.
 
-Run with:  DATABASE_URL=... uvicorn bank_recsys.api.app:app
+Run with:  DATABASE_URL=... uvicorn --factory bank_recsys.api.app:create_app
 
 The model is loaded once at startup, and startup fails if it is not the frozen
 one. Customer features are read from Postgres per request; every answered
@@ -9,23 +9,26 @@ request is written to recommendation_log.
 
 import hashlib
 import json
+import random
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 import lightgbm as lgb
 import numpy as np
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, func, insert, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from bank_recsys.api import db
-from bank_recsys.api.explain import contributions, top_reasons
+from bank_recsys.api.explain import CUSTOMER, INTERNAL, contributions, top_reasons
 from bank_recsys.api.rules import NOT_BLOCKED, RULE_NAMES, blocked_by
 from bank_recsys.api.settings import Settings, load_settings
 from bank_recsys.data.schema import PRODUCT_COLS, PRODUCT_NAMES
@@ -53,8 +56,17 @@ class Recommendation(BaseModel):
             "that the customer adds something. Not a probability of buying."
         )
     )
-    reasons: list[Reason] = Field(
-        description="Features that raised this product's score the most. Not causes."
+    customer_reasons: list[Reason] = Field(
+        description=(
+            "Holdings and history features that raised this product's score the most. "
+            "They explain the score; they are not causes."
+        )
+    )
+    internal_factors: list[Reason] = Field(
+        description=(
+            "Demographic features (age, tenure, income, segment, activity) that raised "
+            "the score. For staff only; income amounts are never shown."
+        )
     )
 
 
@@ -114,6 +126,63 @@ class Stats(BaseModel):
     feedback_rejected: int
 
 
+class LogRow(BaseModel):
+    id: int
+    customer_id: int
+    created_at: datetime
+    latency_ms: float
+    model_version: str
+    products: list[str] = Field(description="Names of the recommended products, best first")
+    filtered: list[Filtered]
+
+
+class RandomCustomer(BaseModel):
+    customer_id: int
+
+
+class ModelResult(BaseModel):
+    model: str
+    map_adders: float
+    ci95: tuple[float, float] = Field(
+        description="Per-model bootstrap interval; descriptive, added after the freeze"
+    )
+
+
+class Comparison(BaseModel):
+    a: str
+    b: str
+    mean_difference: float
+    ci95: tuple[float, float]
+
+
+class SliceResult(BaseModel):
+    group: str
+    n: int
+    map_lightgbm: float
+    map_reactivation: float
+
+
+class AblationResult(BaseModel):
+    group: str
+    dropped_features: int
+    map_drop: float
+    ci95: tuple[float, float]
+
+
+class Report(BaseModel):
+    k: int
+    test_month: str
+    customers: int
+    adders: int
+    models: list[ModelResult]
+    comparisons: list[Comparison] = Field(description="Pre-registered paired differences, A - B")
+    add_type_slice: list[SliceResult]
+    ablation_split: str
+    ablation_full_map: float
+    ablation: list[AblationResult]
+    notes: list[str]
+
+
 class Health(BaseModel):
     status: str
     model_version: str
@@ -141,6 +210,7 @@ class Service:
     engine: Engine
     settings: Settings
     model_version: str
+    report: Report | None = None  # None when the saved metric files are not available
 
     @property
     def features_month(self) -> str:
@@ -178,19 +248,25 @@ class Service:
             ]
         picked = [int(i) for i in top_k(scores, top_n)[0] if i != EMPTY]
         shap = contributions(self.booster, features) if picked else None
+
+        def reasons(index: int, group: str) -> list[dict[str, Any]]:
+            return top_reasons(
+                shap[index, :-1],
+                db.FEATURES,
+                features[0],
+                PRODUCT_COLS[index],
+                group,
+                self.settings.n_reasons,
+            )
+
         recommendations = [
             Recommendation(
                 rank=rank,
                 product=PRODUCT_COLS[index],
                 name=PRODUCT_NAMES[PRODUCT_COLS[index]],
                 score=round(float(scores[0, index]), 6),
-                reasons=top_reasons(
-                    shap[index, :-1],
-                    db.FEATURES,
-                    features[0],
-                    PRODUCT_COLS[index],
-                    self.settings.n_reasons,
-                ),
+                customer_reasons=reasons(index, CUSTOMER),
+                internal_factors=reasons(index, INTERNAL),
             )
             for rank, index in enumerate(picked, start=1)
         ]
@@ -218,6 +294,53 @@ class Service:
             return int(connection.execute(statement).scalar_one())
 
 
+def load_report(files: dict[str, Path], test_month: str) -> Report | None:
+    """The report page's numbers, read from the saved metric files. Nothing is recomputed."""
+    if not files or not all(path.exists() for path in files.values()):
+        return None
+    test, stats, ablation, cis = (
+        json.loads(files[name].read_text())
+        for name in ("test_metrics", "stats", "ablation", "model_cis")
+    )
+    k = test["k"]
+    return Report(
+        k=k,
+        test_month=test_month,
+        customers=test["customers"],
+        adders=test["adders"],
+        models=[
+            ModelResult(model=name, map_adders=values[f"map@{k}"], ci95=values["ci95"])
+            for name, values in cis["models"].items()
+        ],
+        comparisons=[
+            Comparison(a=c["a"], b=c["b"], mean_difference=c["mean_difference"], ci95=c["ci95"])
+            for c in stats["comparisons"]
+        ],
+        add_type_slice=[
+            SliceResult(**{key: row[key] for key in SliceResult.model_fields})
+            for row in stats["slices_lightgbm_vs_reactivation"]["add_type"]
+        ],
+        ablation_split=ablation["split"],
+        ablation_full_map=ablation["full_model"][f"map@{k}"],
+        ablation=[
+            AblationResult(
+                group=group,
+                dropped_features=values["dropped_features"],
+                map_drop=values[f"map@{k}_drop"],
+                ci95=values[f"map@{k}_drop_ci95"],
+            )
+            for group, values in ablation["ablations"].items()
+        ],
+        notes=[
+            "All numbers are for the unfiltered model ranking on customers who add a product.",
+            "The test month was scored once, after the models were frozen.",
+            "Per-model intervals are descriptive and were added after the freeze; "
+            "the pre-registered tests are the paired differences.",
+            "The ablation was run on the validation month.",
+        ],
+    )
+
+
 def load_service(settings: Settings) -> Service:
     sha256 = hashlib.sha256(settings.model_file.read_bytes()).hexdigest()
     frozen = json.loads(settings.frozen_hashes_file.read_text())["model_sha256"]
@@ -232,6 +355,7 @@ def load_service(settings: Settings) -> Service:
         engine=db.make_engine(settings.database_url),
         settings=settings,
         model_version=f"lightgbm-{sha256[:12]}",
+        report=load_report(settings.report_files, settings.test_month),
     )
 
 
@@ -239,15 +363,26 @@ def load_service(settings: Settings) -> Service:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the app. Tests pass their own settings; production reads the environment."""
+    """Build the app. Tests pass their own settings; production reads the environment.
+
+    uvicorn calls this as a factory, so importing this module has no side effects.
+    """
+    settings = settings if settings is not None else load_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        app.state.service = load_service(settings if settings is not None else load_settings())
+        app.state.service = load_service(settings)
         yield
         app.state.service.engine.dispose()
 
     app = FastAPI(title="Next-best banking product recommender", lifespan=lifespan)
+    # Browsers may call this API only from the frontend's own origin.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.frontend_origin],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
 
     def not_found(service: Service, customer_id: int) -> HTTPException:
         return HTTPException(
@@ -296,6 +431,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             filtered=filtered,
         )
 
+    @app.get("/customers/random")
+    def random_customer(request: Request) -> RandomCustomer:
+        """A random existing customer id, for the demo's Random button."""
+        service: Service = request.app.state.service
+        ids = db.customer_features.c.customer_id
+        with service.engine.connect() as connection:
+            low, high = connection.execute(select(func.min(ids), func.max(ids))).one()
+            if low is None:
+                raise HTTPException(404, "The customer table is empty.")
+            # First id at or above a random point: one index lookup, no full scan.
+            picked = connection.execute(
+                select(ids).where(ids >= random.randint(low, high)).order_by(ids).limit(1)
+            ).scalar_one()
+        return RandomCustomer(customer_id=picked)
+
     @app.get("/customers/{customer_id}")
     def customer(customer_id: int, request: Request) -> Customer:
         service: Service = request.app.state.service
@@ -337,6 +487,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ) from None
         return FeedbackOut(id=int(feedback_id), **body.model_dump())
 
+    @app.get("/logs")
+    def logs(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> list[LogRow]:
+        """The latest recommendation_log rows, newest first."""
+        service: Service = request.app.state.service
+        log = db.recommendation_log
+        with service.engine.connect() as connection:
+            rows = connection.execute(select(log).order_by(log.c.id.desc()).limit(limit))
+            return [
+                LogRow(
+                    id=row["id"],
+                    customer_id=row["customer_id"],
+                    created_at=row["created_at"],
+                    latency_ms=round(row["latency_ms"], 3),
+                    model_version=row["model_version"],
+                    products=[r["name"] for r in row["recommendations"]],
+                    filtered=row["filtered"],
+                )
+                for row in rows.mappings()
+            ]
+
+    @app.get("/report")
+    def report(request: Request) -> Report:
+        """Saved offline results for the report page. Read from JSON; nothing is recomputed."""
+        service: Service = request.app.state.service
+        if service.report is None:
+            raise HTTPException(503, "The saved metric files are not available.")
+        return service.report
+
     @app.get("/stats")
     def stats(request: Request) -> Stats:
         service: Service = request.app.state.service
@@ -362,6 +540,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     return app
-
-
-app = create_app()

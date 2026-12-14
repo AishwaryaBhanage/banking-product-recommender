@@ -212,7 +212,7 @@ held (6.5%), credit card held in the last five months (5.8%), tenure (4.9%),
 payroll account held (4.3%), age (4.2%). Full lists are in
 `artifacts/metrics/training_summary.json`.
 
-## API and database (local demo)
+## API, database and frontend (local demo)
 
 A FastAPI service in front of the frozen LightGBM, with Postgres 16 for the
 customer features, a log of every recommendation, and feedback. Features are
@@ -221,19 +221,22 @@ from the latest month in the data (May 2016), so recommendations are for June
 
 ```
 .venv/bin/python -m bank_recsys.pipelines.build_serving      # once: May 2016 feature table
-docker compose up -d --build                                  # Postgres + API; runs the migrations
+docker compose up -d --build                                  # Postgres + API + frontend; runs the migrations
 docker compose run --rm api python -m bank_recsys.pipelines.load_features_db   # once: 931,453 rows
-curl http://127.0.0.1:8000/recommend/1338190
+curl http://127.0.0.1:8000/recommend/1338190                  # or open http://localhost:5173
 ```
 
 To run the API outside Docker, start only the database (`docker compose up -d db`), set
 `DATABASE_URL=postgresql+psycopg://recsys:recsys_local@localhost:5433/recsys`,
-then run `alembic upgrade head` and `uvicorn bank_recsys.api.app:app`.
+then run `alembic upgrade head` and `uvicorn --factory bank_recsys.api.app:create_app`.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /recommend/{customer_id}` | Top 3 products not already held, each with a score and up to 3 reasons. Writes one row to `recommendation_log` and returns its `log_id`. |
+| `GET /recommend/{customer_id}` | Top 3 products not already held, each with a score, up to 3 customer reasons and up to 3 internal factors. Writes one row to `recommendation_log` and returns its `log_id`. |
 | `GET /customers/{customer_id}` | Current holdings, age band and tenure. |
+| `GET /customers/random` | A random existing customer id, for the demo. |
+| `GET /logs?limit=20` | The latest log rows, newest first, with any filtered products. |
+| `GET /report` | The saved offline results (test metrics, paired differences, slice, ablation). Read from JSON; nothing is recomputed. |
 | `POST /feedback` | `{log_id, product, accepted}` for a product that was recommended in that log. One per product per log. |
 | `GET /stats` | Request count, p50 and p95 latency from the log, accepted and rejected feedback counts. |
 | `GET /health` | Model version and a database check; `503` if the database is unreachable. |
@@ -248,12 +251,13 @@ $ curl http://127.0.0.1:8000/recommend/1338190
   "model_version": "lightgbm-21771a642c4c",
   "recommendations": [
     {"rank": 1, "product": "ind_recibo_ult1", "name": "Direct debit", "score": 0.481155,
-     "reasons": [
-       {"feature": "ind_cco_fin_ult1", "text": "currently holds current account", "contribution": 0.5631},
-       {"feature": "income", "text": "household income of 70,074", "contribution": 0.0484},
-       {"feature": "is_active", "text": "active customer", "contribution": 0.0433}]},
-    {"rank": 2, "product": "ind_nom_pens_ult1", "name": "Pension payroll", "score": 0.194869, "reasons": [...]},
-    {"rank": 3, "product": "ind_nomina_ult1", "name": "Payroll", "score": 0.173073, "reasons": [...]}
+     "customer_reasons": [
+       {"feature": "ind_cco_fin_ult1", "text": "currently holds current account", "contribution": 0.5631}, ...],
+     "internal_factors": [
+       {"feature": "income", "text": "household income", "contribution": 0.0484},
+       {"feature": "is_active", "text": "active customer", "contribution": 0.0433}, ...]},
+    {"rank": 2, "product": "ind_nom_pens_ult1", "name": "Pension payroll", "score": 0.194869, ...},
+    {"rank": 3, "product": "ind_nomina_ult1", "name": "Payroll", "score": 0.173073, ...}
   ],
   "filtered": []
 }
@@ -285,6 +289,38 @@ How it works:
   is true of every recommended product.
 - **Unknown customer:** `404`, and nothing is logged. A customer who holds
   every product gets an empty list.
+
+### Frontend (local demo)
+
+A React + Vite + TypeScript app in `frontend/` with three pages (React Router,
+plain CSS, no state library). `docker compose up -d --build` serves it at
+http://localhost:5173; the API allows browser calls from that origin only.
+
+![Demo](docs/demo.gif)
+
+| Page | What it shows | Screenshot |
+|---|---|---|
+| Recommend | Customer lookup or a random customer, current holdings, the top 3 with a relative score, reasons, collapsible internal model factors, demo feedback, and a note when a rule hid a product | [recommend.png](docs/recommend.png) |
+| Model report | Test MAP@7 per model with intervals, first-time adds against re-activations, and the ablation, read from the saved result files by `GET /report` | [report.png](docs/report.png) |
+| Activity | `/stats` as tiles and the 20 latest log rows, including the rule behind any hidden product | [activity.png](docs/activity.png) |
+
+- **The score bar is relative, never a percentage.** It shows each product's
+  score against the customer's top product (top = 1.00). The model's scores
+  rank products; they are not probabilities of buying.
+- **Reasons are split in two.** `customer_reasons` uses holdings and history
+  features only, the kind of thing that could be said to a customer.
+  `internal_factors` holds the demographic features (age, tenure, income,
+  segment, activity) for staff, and never contains an income amount.
+- **Feedback is demo feedback.** Thumbs up or down is stored in the `feedback`
+  table. Nothing is retrained from it.
+- **Per-model intervals on the report page** were computed after the freeze
+  from the saved per-customer test scores, with no re-scoring. They are
+  descriptive; the pre-registered tests are the paired differences.
+- **States:** loading, unknown customer (the API's 404 message), and API
+  unreachable.
+- **Tests:** `cd frontend && npm test` runs the Vitest component tests.
+
+To develop without Docker: start the API, then `cd frontend && npm install && npm run dev`.
 
 ### Business rules
 
@@ -371,7 +407,7 @@ docker compose up -d db
 TEST_DATABASE_URL=postgresql+psycopg://recsys:recsys_local@localhost:5433/recsys_test .venv/bin/pytest
 ```
 
-Not built: authentication, a frontend, deployment. Next steps for serving
+Not built: authentication and deployment. Next steps for serving
 would be a feature store in place of the loaded table, and caching or
 precomputing the SHAP reasons.
 
@@ -630,7 +666,9 @@ src/bank_recsys/
   api/rules.py             Business-rule filter applied after scoring
   api/settings.py          Settings from environment variables
 migrations/                Alembic migrations
-docker-compose.yml         Postgres 16 and the API, for a local demo
+docker-compose.yml         Postgres 16, the API and the frontend, for a local demo
+frontend/                  React + Vite + TypeScript app (three pages)
+docs/                      Screenshots and a short GIF of the app
 tests/                     pytest unit tests
 scripts/download_data.sh   Kaggle download
 artifacts/                 Metrics (JSON), plots, trained models

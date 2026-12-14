@@ -75,6 +75,7 @@ stats:
   age_bands: [25, 35, 50, 65]    # <25, 25-34, 35-49, 50-64, 65+
   results_file: artifacts/metrics/stats_results.json
   ablation_file: artifacts/metrics/ablation_results.json
+  model_cis_file: artifacts/metrics/model_cis.json   # per-model intervals for the report page
   plots_dir: artifacts/plots
 
 api:
@@ -86,6 +87,7 @@ api:
   frozen_hashes_file: artifacts/metrics/test_metrics.json   # FROZEN_HASHES_FILE; frozen SHA-256
   top_n: 3                                                  # TOP_N
   n_reasons: 3                  # SHAP reasons shown per recommended product
+  frontend_origin: http://localhost:5173   # FRONTEND_ORIGIN; the only origin CORS allows
   rules:                        # business-rule filter applied after scoring (api/rules.py)
     adult_age: 18
     minors_only: [ind_ctju_fin_ult1]                                        # junior account
