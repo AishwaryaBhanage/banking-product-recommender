@@ -13,17 +13,12 @@ The full write-up, with every table, test and design decision, is in
 
 ## Screenshots
 
-**Recommend:** a customer's top 3 products with the reasons behind each score.
+| Recommend | Model report | Activity |
+|---|---|---|
+| <a href="docs/recommend.png"><img src="docs/recommend.png" width="260" alt="Recommend page"></a> | <a href="docs/report.png"><img src="docs/report.png" width="260" alt="Model report page"></a> | <a href="docs/activity.png"><img src="docs/activity.png" width="260" alt="Activity page"></a> |
+| A customer's top 3 products with the reasons behind each score | Test-month results, paired comparisons and the ablation | Request log, latency and the rule behind any hidden product |
 
-![Recommend page](docs/recommend.png)
-
-**Model report:** test-month results, paired comparisons and the ablation.
-
-![Model report page](docs/report.png)
-
-**Activity:** request log, latency and the rule behind any hidden product.
-
-![Activity page](docs/activity.png)
+Click a screenshot for the full-size image.
 
 ## Results
 
@@ -46,7 +41,7 @@ Results are for the 27,875 of 926,663 test customers who added a product.
 - **The gain is on first-time adds**: 0.769 against 0.511 for the rule. On
   re-activations the rule is already as good (0.980 against 0.977).
 
-![Paired differences on the test month](artifacts/plots/forest.png)
+<img src="artifacts/plots/forest.png" width="560" alt="Paired differences on the test month">
 
 These numbers describe the unfiltered model ranking. Scores rank products; they
 are not probabilities of buying.
