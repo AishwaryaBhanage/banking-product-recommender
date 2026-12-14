@@ -306,7 +306,7 @@ http://localhost:5173; the API allows browser calls from that origin only.
 
 The header shows whether the API and database are reachable (it polls
 `GET /health`), and the footer shows the model version being served. The layout
-works in light and dark mode and collapses to one column on narrow screens.
+uses a white page with a navy header and collapses to one column on narrow screens.
 
 - **The score bar is relative, never a percentage.** It shows each product's
   score against the customer's top product (top = 1.00). The model's scores
