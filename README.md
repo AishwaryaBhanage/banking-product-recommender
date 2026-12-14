@@ -70,6 +70,18 @@ are not probabilities of buying.
   errors; p95 is 24 ms with 1 user, 69 ms with 10 and 374 ms with 50.
 - **Frontend.** React, Vite and TypeScript, three pages, shown above.
 
+## Data
+
+Built on the Kaggle
+[Santander Product Recommendation](https://www.kaggle.com/c/santander-product-recommendation/data)
+dataset. Under the competition rules the data cannot be redistributed, so none
+is included here: the repository holds only code, aggregate results and the
+trained models. To reproduce, accept the rules on Kaggle, run
+`./scripts/download_data.sh` to put `train_ver2.csv` into `data/raw/`, then run
+the pipeline commands in [docs/DETAILS.md](docs/DETAILS.md#how-to-run). The
+demo and the screenshots use the May 2016 feature table built locally from
+that file. Code is MIT licensed (see [LICENSE](LICENSE)).
+
 ## Run the demo
 
 Needs Docker, Python 3.12 and the Kaggle data. The full pipeline commands are
