@@ -11,6 +11,23 @@ Only public data is used: the
 dataset from Kaggle (`train_ver2.csv`, about 13M rows of monthly customer
 snapshots from January 2015 to May 2016).
 
+## Screenshots
+
+The local demo app (React frontend, FastAPI, Postgres). Details are in
+"Frontend (local demo)" below.
+
+**Recommend:** a customer's top 3 products with the reasons behind each score.
+
+![Recommend page](docs/recommend.png)
+
+**Model report:** test-month results, paired comparisons and the ablation.
+
+![Model report page](docs/report.png)
+
+**Activity:** request log, latency and the rule behind any hidden product.
+
+![Activity page](docs/activity.png)
+
 ## Status
 
 | Step | What | State |
@@ -298,7 +315,7 @@ http://localhost:5173; the API allows browser calls from that origin only.
 
 ![Demo](docs/demo.gif)
 
-| Page | What it shows | Screenshot |
+| Page | What it shows | Full-size image |
 |---|---|---|
 | Recommend | Customer lookup, a random customer or an example; a profile panel (age band, tenure, holdings, model version, log ID) beside the top 3, each with a relative score, reasons, collapsible internal model factors and demo feedback; a note when a rule hid a product | [recommend.png](docs/recommend.png) |
 | Model report | Headline tiles, test MAP@7 per model with intervals, first-time adds against re-activations, the four pre-registered paired comparisons as a table, and the ablation, read from the saved result files by `GET /report` | [report.png](docs/report.png) |
