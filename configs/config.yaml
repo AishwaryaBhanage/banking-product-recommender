@@ -86,3 +86,10 @@ api:
   frozen_hashes_file: artifacts/metrics/test_metrics.json   # FROZEN_HASHES_FILE; frozen SHA-256
   top_n: 3                                                  # TOP_N
   n_reasons: 3                  # SHAP reasons shown per recommended product
+  rules:                        # eligibility rules applied after scoring (api/rules.py)
+    adult_age: 18
+    adults_only: [ind_tjcr_fin_ult1, ind_pres_fin_ult1, ind_hip_fin_ult1]   # credit card, loan, mortgage
+    minors_only: [ind_ctju_fin_ult1]                                        # junior account
+    one_of:                                                                 # keep the higher-scoring one
+      - [ind_nomina_ult1, ind_nom_pens_ult1]                                # payroll, pension payroll
+  rule_audit_file: artifacts/metrics/rule_audit.json

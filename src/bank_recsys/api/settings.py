@@ -4,7 +4,7 @@ DATABASE_URL has no default and never lives in a file, so credentials stay out o
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,7 @@ class Settings:
     top_n: int
     n_reasons: int
     age_bands: tuple[int, ...]
+    rules: dict[str, Any] = field(default_factory=dict)  # empty = no rules
 
 
 def load_settings(cfg: dict[str, Any] | None = None) -> Settings:
@@ -43,4 +44,5 @@ def load_settings(cfg: dict[str, Any] | None = None) -> Settings:
         top_n=int(os.environ.get("TOP_N", api["top_n"])),
         n_reasons=int(api["n_reasons"]),
         age_bands=tuple(cfg["stats"]["age_bands"]),
+        rules=api.get("rules", {}),
     )

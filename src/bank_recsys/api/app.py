@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from bank_recsys.api import db
 from bank_recsys.api.explain import contributions, top_reasons
+from bank_recsys.api.rules import apply_rules
 from bank_recsys.api.settings import Settings, load_settings
 from bank_recsys.data.schema import PRODUCT_COLS, PRODUCT_NAMES
 from bank_recsys.evaluation.metrics import EMPTY, top_k
@@ -64,7 +65,10 @@ class RecommendationResponse(BaseModel):
     recommended_for: str
     model_version: str
     recommendations: list[Recommendation] = Field(
-        description="Best first. Products already held are never included."
+        description=(
+            "Best first. Products already held, and products the customer is not "
+            "eligible for, are never included."
+        )
     )
 
 
@@ -151,6 +155,9 @@ class Service:
         features = row_to_features(row)
         held = np.array([[row[p] or 0 for p in PRODUCT_COLS]])
         scores = mask_held(gbm_scores(self.booster, features), held)
+        if self.settings.rules:
+            age = np.array([np.nan if row["age"] is None else row["age"]], dtype=float)
+            scores = apply_rules(scores, age, self.settings.rules)
         picked = [int(i) for i in top_k(scores, self.settings.top_n)[0] if i != EMPTY]
         shap = contributions(self.booster, features) if picked else None
         return [

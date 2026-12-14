@@ -253,7 +253,7 @@ $ curl http://127.0.0.1:8000/recommend/1338190
        {"feature": "income", "text": "household income of 70,074", "contribution": 0.0484},
        {"feature": "is_active", "text": "active customer", "contribution": 0.0433}]},
     {"rank": 2, "product": "ind_nom_pens_ult1", "name": "Pension payroll", "score": 0.194869, "reasons": [...]},
-    {"rank": 3, "product": "ind_nomina_ult1", "name": "Payroll", "score": 0.173073, "reasons": [...]}
+    {"rank": 3, "product": "ind_cno_fin_ult1", "name": "Payroll account", "score": 0.121599, "reasons": [...]}
   ]
 }
 ```
@@ -283,6 +283,47 @@ How it works:
   is true of every recommended product.
 - **Unknown customer:** `404`, and nothing is logged. A customer who holds
   every product gets an empty list.
+
+### Eligibility rules
+
+**The model broke eligibility rules in 349,516 of 931,453 top-3 lists (2,794,359
+recommendations) for May 2016, and a rule layer in the API now blocks all of
+them.** The frozen model is unchanged: a blocked product is removed after
+scoring and the next-best product takes its place, so every customer still gets
+three recommendations.
+
+| Rule | Broken without the rule layer | With it |
+|---|---|---|
+| Junior account offered to a customer aged 18 or over | 244 recommendations | 0 |
+| Credit card, loan or mortgage offered to a customer under 18 | 0 | 0 |
+| Junior account, credit card, loan or mortgage offered when age is not recorded | 0 | 0 |
+| Payroll and pension payroll both in the same top 3 | 349,272 customers (37.5%) | 0 |
+
+Why each rule exists and why the model breaks it:
+
+- **Junior account for adults.** All 244 customers are aged 18 or 19, and for
+  235 of them it was the top recommendation. The model copies the data, where
+  1,181 adults still hold a junior account opened earlier. A bank would not
+  open a new one for an adult.
+- **Payroll and pension payroll together.** The two flags switch on together
+  in the data, so the model scores them alike and they took two of the three
+  slots for 37.5% of customers. The API keeps the higher-scoring one and gives
+  the freed slot to the next product.
+- **The two rules with zero breaks** were learned by the model from the data,
+  but nothing guaranteed them for a new customer. The rule layer does.
+
+The rules are in `configs/config.yaml` (`api.rules`) and applied in
+`api/rules.py`; `pipelines/audit_rules.py` produces the counts above
+(`artifacts/metrics/rule_audit.json`).
+
+One consequence to be clear about: **the offline results describe the model's
+ranking without the rule layer.** The MAP, NDCG and Hit numbers in this README
+were measured on the unfiltered ranking, and the rule layer changes the served
+top 3 for 37.5% of customers. In the historical data a customer who adds
+payroll usually adds pension payroll in the same month, so by the offline
+metric the filtered list would score lower. The rule is a product decision
+(do not spend two of three slots on one event), not an accuracy improvement,
+and its effect on customers could only be measured online.
 
 ### Latency
 
@@ -577,6 +618,7 @@ src/bank_recsys/
   api/app.py               FastAPI service: recommend, customers, feedback, stats, health
   api/db.py                Postgres tables (SQLAlchemy)
   api/explain.py           SHAP reasons in plain words
+  api/rules.py             Eligibility rules applied after scoring
   api/settings.py          Settings from environment variables
 migrations/                Alembic migrations
 docker-compose.yml         Postgres 16 and the API, for a local demo

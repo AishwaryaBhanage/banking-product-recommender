@@ -30,6 +30,20 @@ from test_models import N_PRODUCTS, WINDOW, arrays, make_dataset
 HOLDS_EVERYTHING = 1007
 FIRST_ID, LAST_ID = 1000, 1049
 ROOT = Path(__file__).resolve().parents[1]
+JUNIOR, CARD, LOAN, MORTGAGE = (
+    "ind_ctju_fin_ult1",
+    "ind_tjcr_fin_ult1",
+    "ind_pres_fin_ult1",
+    "ind_hip_fin_ult1",
+)
+PAYROLL, PENSION_PAYROLL = "ind_nomina_ult1", "ind_nom_pens_ult1"
+MINOR, NO_AGE = 1010, 1011
+RULES = {
+    "adult_age": 18,
+    "adults_only": [CARD, LOAN, MORTGAGE],
+    "minors_only": [JUNIOR],
+    "one_of": [[PAYROLL, PENSION_PAYROLL]],
+}
 
 
 @pytest.fixture(scope="module")
@@ -51,16 +65,37 @@ def database_url() -> str:
 @pytest.fixture(scope="module")
 def customers() -> pl.DataFrame:
     table = make_dataset(50, seed=3).with_columns(pl.col("customer_id") + FIRST_ID)
-    return table.with_columns(
-        [
-            pl.when(pl.col("customer_id") == HOLDS_EVERYTHING)
-            .then(1)
-            .otherwise(pl.col(p))
-            .cast(pl.Int8)
-            .alias(p)
-            for p in PRODUCT_COLS
-        ]
-    ).select("customer_id", *feature_names())
+    return (
+        table.with_columns(
+            [
+                pl.when(pl.col("customer_id") == HOLDS_EVERYTHING)
+                .then(1)
+                .otherwise(pl.col(p))
+                .cast(pl.Int8)
+                .alias(p)
+                for p in PRODUCT_COLS
+            ]
+        )
+        .with_columns(
+            pl.when(pl.col("customer_id") == MINOR)
+            .then(15)
+            .when(pl.col("customer_id") == NO_AGE)
+            .then(None)
+            .otherwise(pl.col("age"))
+            .cast(pl.Int16)
+            .alias("age"),
+            # Nobody holds the rule products, so only the rules can keep them out.
+            *[
+                pl.when(pl.col("customer_id") == HOLDS_EVERYTHING)
+                .then(pl.col(p))
+                .otherwise(0)
+                .cast(pl.Int8)
+                .alias(p)
+                for p in (JUNIOR, CARD, LOAN, MORTGAGE, PAYROLL, PENSION_PAYROLL)
+            ],
+        )
+        .select("customer_id", *feature_names())
+    )
 
 
 @pytest.fixture(scope="module")
@@ -95,6 +130,7 @@ def settings(tmp_path_factory, database_url, customers) -> Settings:
         top_n=3,
         n_reasons=3,
         age_bands=(25, 35, 50, 65),
+        rules=RULES,
     )
 
 
@@ -187,6 +223,41 @@ def test_response_is_deterministic_for_the_same_customer(client) -> None:
         again = client.get("/recommend/1003").json()
         assert again["log_id"] != first["log_id"]  # each answer gets its own log row
         assert again["recommendations"] == first["recommendations"]
+
+
+def test_eligibility_rules_hold_for_every_customer(settings, customers) -> None:
+    from dataclasses import replace
+
+    def all_top(app_settings: Settings, top_n: int) -> dict[int, list[str]]:
+        with TestClient(create_app(replace(app_settings, top_n=top_n))) as c:
+            return {
+                row["customer_id"]: [
+                    r["product"]
+                    for r in c.get(f"/recommend/{row['customer_id']}").json()["recommendations"]
+                ]
+                for row in customers.iter_rows(named=True)
+            }
+
+    ages = dict(zip(customers["customer_id"], customers["age"], strict=True))
+    # Ask for every eligible product, so a rule cannot pass just because a product ranked low.
+    with_rules = all_top(settings, top_n=24)
+    without_rules = all_top(replace(settings, rules={}), top_n=24)
+    broken_without_rules = 0
+    for customer_id, products in with_rules.items():
+        if customer_id == HOLDS_EVERYTHING:
+            continue
+        age = ages[customer_id]
+        if age is None or age >= 18:
+            assert JUNIOR not in products, customer_id
+        if age is None or age < 18:
+            assert not {CARD, LOAN, MORTGAGE} & set(products), customer_id
+        assert len({PAYROLL, PENSION_PAYROLL} & set(products)) == 1, customer_id
+        # The rules only remove products; the order of the rest is unchanged.
+        unfiltered = without_rules[customer_id]
+        assert products == [p for p in unfiltered if p in products]
+        broken_without_rules += len(unfiltered) - len(products)
+    assert broken_without_rules > 0  # the unfiltered model does break the rules here
+    assert with_rules[MINOR] and with_rules[NO_AGE]
 
 
 # ---------- /customers ----------
