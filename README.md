@@ -318,7 +318,8 @@ http://localhost:5173; the API allows browser calls from that origin only.
   descriptive; the pre-registered tests are the paired differences.
 - **States:** loading, unknown customer (the API's 404 message), and API
   unreachable.
-- **Tests:** `cd frontend && npm test` runs the Vitest component tests.
+- **Tests:** `cd frontend && npm test` runs the Vitest component tests. GitHub
+  Actions runs them, and the production build, in a second CI job on every push.
 
 To develop without Docker: start the API, then `cd frontend && npm install && npm run dev`.
 
